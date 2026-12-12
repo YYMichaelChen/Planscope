@@ -6,24 +6,32 @@ is left to the agent, per the design doc (sections 33-34).
 
 v1.1.0 lifecycle rules enforced here:
 
-- exactly zero or one active release (T-103)
-- coherent release activation / clearing (T-101, T-102)
+- exactly zero or one active scope (T-103)
+- coherent activation / clearing (T-101, T-102)
 - strict phase status model; positive completion check (T-104)
-- mechanical close is the final commit of a release (T-105)
+- mechanical close is the final commit of a scope (T-105)
 - collision-safe LOG rotation (T-106)
 - PLAN is the work source; INDEX is its routing projection (T-201)
 
 v1.1.2 governance boundary rules:
 
-- normal close requires a complete PLAN closeout checklist, the
-  mechanical proof that authority reconciliation happened
+- normal release close requires a complete PLAN closeout checklist
 - doctor validates the closeout schema structurally (never semantically)
+
+v1.2.0 context ergonomics & lightweight scope:
+
+- `brief [--git]` emits a bounded single-shot recovery packet
+- `query <term>` retrieves matching KNOWLEDGE / PROJECT sections
+- `init --local` omits PROJECT.md and ROADMAP.md for AGENTS.md repos
+- `open --task <slug>` and `close <slug> [--discard]` support lightweight
+  non-versioned multi-session work under the same single-active-scope invariant
 """
 
 from __future__ import annotations
 
 import re
 import shutil
+import subprocess
 from datetime import date
 from pathlib import Path
 
@@ -31,15 +39,17 @@ from . import core
 from .core import (
     ALLOWED_FILENAMES,
     BUDGETS,
+    CLOSEOUT_ITEMS,
     LOG_KEEP_LINES,
     LOG_ROTATE_DIR,
     PHASE_STATUSES,
     PLANNING_DIR,
     RELEASE_STATUSES,
+    TASK_CLOSEOUT_ITEMS,
     PlanError,
 )
 
-# Placeholders in templates/INDEX.md and the values used when a release
+# Placeholders in templates/INDEX.md and the values used when a scope
 # is activated (T-101) or cleared (T-102).
 INDEX_TEMPLATE_PLACEHOLDERS = (
     "[version or none]",
@@ -52,6 +62,11 @@ INDEX_TEMPLATE_PLACEHOLDERS = (
     "[release]/LOG.md",
 )
 
+BRIEF_MAX_LINES = 65
+BRIEF_MAX_TASKS = 15
+BRIEF_MAX_ERRORS = 5
+BRIEF_MAX_CONSTRAINTS = 5
+
 
 def cmd_init(args) -> int:
     target = Path(args.path).resolve()
@@ -59,11 +74,36 @@ def cmd_init(args) -> int:
     if planning.exists():
         raise PlanError(f"{planning} already exists.")
 
+    local_mode = bool(getattr(args, "local", False))
     planning.mkdir(parents=True)
-    for name in ("INDEX.md", "PROJECT.md", "ROADMAP.md"):
-        core.write_text(planning / name, core.render_template(name))
     (planning / "releases").mkdir()
     (planning / "archive").mkdir()
+
+    if local_mode:
+        _render_index(
+            planning,
+            {
+                "[version or none]": "none",
+                "[release path]": "[none]",
+                "[task ID and short description]": "None.",
+                "[phase ID and title]": "None.",
+                "[single concrete next action]": (
+                    "Open a task (`plan.py open --task <slug>`) "
+                    "or release (`plan.py open vX.Y`)."
+                ),
+                "[release]/PLAN.md": "[none]",
+                "[release]/KNOWLEDGE.md": "[none]",
+                "[release]/LOG.md": "[none]",
+            },
+            force_local=True,
+        )
+        print(f"Initialized local-mode {planning}")
+        print("Created: INDEX.md (local mode), releases/, archive/")
+        print("Next: `plan.py open --task <slug>` or `plan.py open vX.Y`.")
+        return 0
+
+    for name in ("INDEX.md", "PROJECT.md", "ROADMAP.md"):
+        core.write_text(planning / name, core.render_template(name))
 
     print(f"Initialized {planning}")
     print("Created: INDEX.md, PROJECT.md, ROADMAP.md, releases/, archive/")
@@ -77,7 +117,13 @@ def cmd_status(args) -> int:
 
     if index_path.is_file():
         index = core.parse_index(index_path)
-        print(f"Active release: {index.active_release or 'none'}")
+        active = index.active_release or "none"
+        if active != "none" and not core.is_release_version(active):
+            print(f"Active task: {active}")
+        else:
+            print(f"Active release: {active}")
+        if core.is_local_mode(index):
+            print("Mode: local")
     else:
         index = None
         print("Active release: unknown (INDEX.md missing)")
@@ -111,18 +157,223 @@ def cmd_status(args) -> int:
     return 0
 
 
-def _render_index(planning: Path, replacements: dict) -> None:
-    """Rewrite INDEX.md from the template, preserving Critical Constraints.
+def _git_brief_lines(repo_root: Path) -> list:
+    """Return compact git status + recent commits, or [] if unavailable."""
+    out = []
+    try:
+        st = subprocess.run(
+            ["git", "status", "-sb"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+        )
+        if st.returncode != 0:
+            return []
+        status_lines = [l for l in st.stdout.splitlines() if l.strip()]
+        if status_lines:
+            out.append("Git:")
+            for line in status_lines[:10]:
+                out.append(f"  {line}")
+            if len(status_lines) > 10:
+                out.append(f"  ... (+{len(status_lines) - 10} more)")
+        lg = subprocess.run(
+            ["git", "log", "-n", "3", "--oneline"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+        )
+        if lg.returncode == 0:
+            for line in [l for l in lg.stdout.splitlines() if l.strip()]:
+                out.append(f"  commit: {line}")
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return out
 
-    Every release-dependent field comes from the template plus the given
-    replacements, so no stale value from a previous release can survive.
-    The Critical Constraints section is carried over from the existing
-    INDEX (it is user content, not release state).
+
+def _select_active_phase(plan: core.PlanInfo) -> tuple[str, str]:
+    """Select the single active phase (heading, body) for `brief`."""
+    if not plan.phases:
+        return "", ""
+    target = (plan.current_phase or "").strip()
+    if target:
+        for p in plan.phases:
+            if p.heading == target or p.heading.startswith(target + " "):
+                return p.heading, plan.phase_bodies.get(p.heading, "")
+    for status in ("in_progress", "pending"):
+        for p in plan.phases:
+            if p.status == status:
+                return p.heading, plan.phase_bodies.get(p.heading, "")
+    last = plan.phases[-1]
+    return last.heading, plan.phase_bodies.get(last.heading, "")
+
+
+def _extract_phase_tasks(body: str) -> list:
+    """Extract task checklist/bullet lines from a single phase body."""
+    tasks = []
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith("- "):
+            tasks.append(s)
+    return tasks
+
+
+def cmd_brief(args) -> int:
+    """v1.2.0 T-001: single-shot bounded working-context recovery packet."""
+    planning = core.require_planning_root(Path.cwd())
+    index_path = planning / "INDEX.md"
+    if not index_path.is_file():
+        raise PlanError(f"INDEX.md missing at {index_path}.")
+
+    index = core.parse_index(index_path)
+    mode = "local" if core.is_local_mode(index) else "full"
+    active = index.active_release or "none"
+    lines: list[str] = []
+
+    if active == "none" or not index.release_path:
+        lines.append(f"Scope: none (mode: {mode})")
+        lines.append(f"Next Action: {index.next_action or '(none recorded)'}")
+        if index.constraints:
+            lines.append("Constraints:")
+            for item in index.constraints[:BRIEF_MAX_CONSTRAINTS]:
+                lines.append(f"  {item}")
+        if getattr(args, "git", False):
+            lines.extend(_git_brief_lines(planning.parent))
+    else:
+        kind = "release" if core.is_release_version(active) else "task"
+        plan_path = planning / index.release_path / "PLAN.md"
+        if not plan_path.is_file():
+            raise PlanError(f"Active PLAN.md missing at {plan_path}.")
+        plan = core.parse_plan(plan_path)
+
+        lines.append(f"Scope: {kind} {active} (mode: {mode}, status: {plan.status or '?'})")
+        if plan.objective:
+            obj = plan.objective
+            if len(obj) > 220:
+                obj = obj[:217].rstrip() + "..."
+            lines.append(f"Objective: {obj}")
+        lines.append(
+            f"Current: {plan.current_phase or '?'} / {plan.current_task or '?'}"
+        )
+
+        completed = [p.heading.split()[0] for p in plan.phases if p.status == "complete"]
+        if completed:
+            lines.append(f"Completed phases: {', '.join(completed)}")
+
+        active_heading, active_body = _select_active_phase(plan)
+        if active_heading:
+            active_status = next(
+                (p.status for p in plan.phases if p.heading == active_heading), ""
+            )
+            lines.append(f"Active phase: {active_heading} [{active_status or '?'}]")
+            tasks = _extract_phase_tasks(active_body)
+            for t in tasks[:BRIEF_MAX_TASKS]:
+                lines.append(f"  {t}")
+            if len(tasks) > BRIEF_MAX_TASKS:
+                lines.append(f"  ... (+{len(tasks) - BRIEF_MAX_TASKS} more tasks)")
+
+        lines.append(f"Blockers: {plan.blockers or 'None.'}")
+        lines.append(f"Next Action: {plan.next_action or '(none recorded)'}")
+
+        if plan.recent_errors:
+            lines.append("Recent Errors:")
+            for err in plan.recent_errors[:BRIEF_MAX_ERRORS]:
+                lines.append(f"  {err}")
+            if len(plan.recent_errors) > BRIEF_MAX_ERRORS:
+                lines.append(
+                    f"  ... (+{len(plan.recent_errors) - BRIEF_MAX_ERRORS} more)"
+                )
+
+        if index.constraints:
+            lines.append("Constraints:")
+            for item in index.constraints[:BRIEF_MAX_CONSTRAINTS]:
+                lines.append(f"  {item}")
+
+        if getattr(args, "git", False):
+            lines.extend(_git_brief_lines(planning.parent))
+
+    if len(lines) > BRIEF_MAX_LINES:
+        lines = lines[: BRIEF_MAX_LINES - 1] + [
+            f"... (truncated to {BRIEF_MAX_LINES}-line brief budget)"
+        ]
+    print("\n".join(lines))
+    return 0
+
+
+def cmd_query(args) -> int:
+    """v1.2.0 T-002: targeted section retrieval without full-file reads."""
+    planning = core.require_planning_root(Path.cwd())
+    term = (args.term or "").strip()
+    if not term:
+        raise PlanError("Query term cannot be empty.")
+
+    scope = getattr(args, "scope", "active")
+    index_path = planning / "INDEX.md"
+    index = core.parse_index(index_path) if index_path.is_file() else None
+
+    matches: list[tuple[str, str]] = []
+
+    if scope in ("active", "all"):
+        if index and index.release_path:
+            knowledge_path = planning / index.release_path / "KNOWLEDGE.md"
+            if knowledge_path.is_file():
+                rel = f"{index.release_path}/KNOWLEDGE.md"
+                for block in core.query_markdown_sections(
+                    core.read_text(knowledge_path), term, "## "
+                ):
+                    matches.append((rel, block))
+        elif scope == "active":
+            print("No active scope to query.")
+            return 0
+
+    if scope in ("project", "all"):
+        project_path = planning / "PROJECT.md"
+        if project_path.is_file():
+            text = core.read_text(project_path)
+            for block in core.query_markdown_sections(text, term, "### "):
+                matches.append(("PROJECT.md", block))
+            # Also allow matching top-level PROJECT sections other than Long-Term Decisions
+            for heading in ("Authority Map", "Cross-Release Constraints", "Stable Context"):
+                body = core.section_body(text, heading)
+                if body and term.lower() in f"{heading}\n{body}".lower():
+                    matches.append(("PROJECT.md", f"## {heading}\n\n{body}"))
+        elif scope == "project":
+            print("PROJECT.md not present (local mode or not initialized).")
+            return 0
+
+    if not matches:
+        print(f"No matches for {term!r} in scope={scope}.")
+        return 0
+
+    print(f"Found {len(matches)} match(es) for {term!r}:")
+    for source, block in matches:
+        print(f"\n--- {source} ---")
+        print(block)
+    return 0
+
+
+def _render_index(
+    planning: Path, replacements: dict, *, force_local: bool = False
+) -> None:
+    """Rewrite INDEX.md from the template, preserving Critical Constraints
+    and local-mode Context Map markers.
     """
     index_path = planning / "INDEX.md"
+    existing_index = core.parse_index(index_path) if index_path.is_file() else None
+    keep_local = force_local or core.is_local_mode(existing_index)
+
     text = core.render_template("INDEX.md")
     for old, new in replacements.items():
         text = text.replace(old, new)
+
+    if keep_local:
+        text = text.replace("Project:\nPROJECT.md", "Project:\n[external]")
+        text = text.replace("Roadmap:\nROADMAP.md", "Roadmap:\n[external]")
 
     constraints = None
     if index_path.is_file():
@@ -135,11 +386,7 @@ def _render_index(planning: Path, replacements: dict) -> None:
 
 
 def activate_release(planning: Path, version: str) -> None:
-    """T-101: coherent release activation.
-
-    Creates the release working set and rewrites every release-dependent
-    INDEX field, leaving no reference to the previous release.
-    """
+    """T-101: coherent release activation."""
     release_dir = planning / "releases" / version
     release_dir.mkdir(parents=True)
     for name in ("PLAN.md", "KNOWLEDGE.md", "LOG.md"):
@@ -157,12 +404,28 @@ def activate_release(planning: Path, version: str) -> None:
     })
 
 
-def clear_active_release(planning: Path) -> None:
-    """T-102: coherent active-context clearing.
+def activate_task(planning: Path, slug: str) -> None:
+    """v1.2.0 T-005: coherent task-scope activation."""
+    task_dir = planning / "releases" / slug
+    task_dir.mkdir(parents=True)
+    core.write_text(task_dir / "PLAN.md", core.render_task_plan(slug))
+    for name in ("KNOWLEDGE.md", "LOG.md"):
+        core.write_text(task_dir / name, core.render_template(name, slug))
 
-    After this, INDEX references no release content — archived or
-    otherwise — anywhere in the active routing fields.
-    """
+    _render_index(planning, {
+        "[version or none]": slug,
+        "[release path]": f"releases/{slug}",
+        "[task ID and short description]": "Not selected.",
+        "[phase ID and title]": "Not started.",
+        "[single concrete next action]": "Define the task objective and first phase.",
+        "[release]/PLAN.md": f"releases/{slug}/PLAN.md",
+        "[release]/KNOWLEDGE.md": f"releases/{slug}/KNOWLEDGE.md",
+        "[release]/LOG.md": f"releases/{slug}/LOG.md",
+    })
+
+
+def clear_active_release(planning: Path) -> None:
+    """T-102: coherent active-context clearing."""
     _render_index(planning, {
         "[version or none]": "none",
         "[release path]": "[none]",
@@ -176,23 +439,41 @@ def clear_active_release(planning: Path) -> None:
 
 
 def cmd_open(args) -> int:
-    version = core.validate_version(args.version)
+    task_slug = getattr(args, "task", None)
+    version_arg = getattr(args, "version", None)
+    if task_slug and version_arg:
+        raise PlanError("Provide either a release version or `--task <slug>`, not both.")
+    if not task_slug and not version_arg:
+        raise PlanError("Provide a release version (e.g. v0.8) or `--task <slug>`.")
+
+    is_task = bool(task_slug)
+    scope_name = (
+        core.validate_task_slug(task_slug)
+        if is_task
+        else core.validate_version(version_arg)
+    )
     planning = core.require_planning_root(Path.cwd())
     releases_dir = planning / "releases"
 
-    # T-103: exactly zero or one active release. Refuse to open a second.
+    # T-103: exactly zero or one active scope. Refuse to open a second.
     existing = sorted(
         d.name for d in releases_dir.iterdir() if d.is_dir()
     ) if releases_dir.is_dir() else []
     if existing:
         raise PlanError(
             f"Active release {existing[0]} already exists. "
-            f"Close it before opening {version}."
+            f"Close it before opening {scope_name}."
         )
 
-    activate_release(planning, version)
+    if is_task:
+        activate_task(planning, scope_name)
+        print(f"Opened task {scope_name} at {releases_dir / scope_name}")
+        print("INDEX.md active working set synchronized.")
+        print("Next: fill in the task PLAN.md objective, criteria and phases.")
+        return 0
 
-    print(f"Opened release {version} at {releases_dir / version}")
+    activate_release(planning, scope_name)
+    print(f"Opened release {scope_name} at {releases_dir / scope_name}")
     print("INDEX.md active working set synchronized.")
     print("Next: fill in the PLAN.md objective, acceptance criteria and phases.")
     return 0
@@ -210,12 +491,7 @@ def _replace_index_section(text: str, heading: str, new_body: str) -> str:
 
 
 def cmd_sync(args) -> int:
-    """T-201: project PLAN state into INDEX, mechanically.
-
-    PLAN is the canonical source for the active release's current phase,
-    task, blockers and next action; INDEX is a routing projection that
-    must mirror it. No semantic inference happens here.
-    """
+    """T-201: project PLAN state into INDEX, mechanically."""
     planning = core.require_planning_root(Path.cwd())
     index_path = planning / "INDEX.md"
     index = core.parse_index(index_path) if index_path.is_file() else None
@@ -341,52 +617,46 @@ def _rotate_oversized_logs(planning: Path) -> list:
 
 
 def cmd_close(args) -> int:
-    """T-105: mechanical close is the FINAL commit of a release.
+    """T-105 / v1.2.0 T-005: mechanical close is the FINAL commit of a scope."""
+    scope_name, is_task = core.validate_scope_name(args.version)
+    discard = bool(getattr(args, "discard", False))
+    if discard and not is_task:
+        raise PlanError(
+            "--discard is only supported for task scopes; releases must be archived."
+        )
 
-    Semantic close (summary, knowledge promotion, roadmap update,
-    PLAN Status = complete, closeout checklist) must already have
-    happened; this command only verifies the gates, archives, and
-    clears the active context.
-    """
-    version = core.validate_version(args.version)
     planning = core.require_planning_root(Path.cwd())
-    release_dir = planning / "releases" / version
-    archive_dir = planning / "archive" / version
+    release_dir = planning / "releases" / scope_name
+    archive_dir = planning / "archive" / scope_name
 
     if not release_dir.is_dir():
-        raise PlanError(f"No active release {version} at {release_dir}.")
-    if archive_dir.exists():
+        kind_label = "task" if is_task else "release"
+        raise PlanError(f"No active {kind_label} {scope_name} at {release_dir}.")
+    if not discard and archive_dir.exists():
         raise PlanError(f"Archive target {archive_dir} already exists.")
 
     plan = None
     plan_path = release_dir / "PLAN.md"
     if not plan_path.is_file():
-        # T-211: normal close must be independently safe — it cannot rely
-        # on the user having run `plan doctor` first. Without PLAN.md there
-        # is no canonical plan to close against.
         if not args.force:
             raise PlanError(
-                f"PLAN.md missing for {version}. "
-                "A release cannot be closed without its canonical plan."
+                f"PLAN.md missing for {scope_name}. "
+                "A scope cannot be closed without its canonical plan."
             )
     else:
         plan = core.parse_plan(plan_path)
         if not args.force:
-            # T-212: the positive completion check below is vacuously true
-            # for a phaseless PLAN; a structurally empty plan must not close.
             if not plan.phases:
                 raise PlanError(
                     "PLAN.md contains no phases. "
-                    "Define and complete at least one release phase "
+                    "Define and complete at least one phase "
                     "before closing, or re-run with --force."
                 )
-            # T-104: positive completion check — every phase must be exactly
-            # 'complete'; anything else (pending, in_progress, unknown or
-            # missing status) blocks normal close.
             blocked = plan.not_complete_phases
             if blocked:
+                kind_cap = "Task" if is_task else "Release"
                 raise PlanError(
-                    f"Release {version} has phases that are not complete: "
+                    f"{kind_cap} {scope_name} has phases that are not complete: "
                     f"{', '.join(blocked)}. Finish them or re-run with --force."
                 )
             if plan.status != "complete":
@@ -395,41 +665,50 @@ def cmd_close(args) -> int:
                     "after semantic close, or re-run with --force."
                 )
 
-    summary = release_dir / "SUMMARY.md"
-    if not summary.is_file() and not args.force:
-        raise PlanError(
-            f"SUMMARY.md missing for {version}. Generate the release summary "
-            "first (see SKILL.md 'Release Closing'), or re-run with --force."
-        )
+    if not is_task:
+        summary = release_dir / "SUMMARY.md"
+        if not summary.is_file() and not args.force:
+            raise PlanError(
+                f"SUMMARY.md missing for {scope_name}. Generate the release summary "
+                "first (see SKILL.md 'Release Closing'), or re-run with --force."
+            )
 
-    # v1.1.2: the closeout checklist is the final gate. The CLI checks
-    # only that the required items exist and are checked — the semantic
-    # reconciliation they represent is the agent's job.
+    required_closeout = TASK_CLOSEOUT_ITEMS if is_task else CLOSEOUT_ITEMS
     if plan is not None and not args.force:
         if plan.closeout is None:
             raise PlanError(
-                f"PLAN.md for {version} has no '## Closeout' checklist. "
-                "Add the closeout checklist (see templates/PLAN.md) and "
-                "complete it, or re-run with --force."
+                f"PLAN.md for {scope_name} has no '## Closeout' checklist. "
+                "Add the closeout checklist and complete it, or re-run with --force."
             )
-        unchecked = plan.unchecked_closeout
+        unchecked = plan.unchecked_closeout_for(required_closeout)
         if unchecked:
             raise PlanError(
                 "PLAN closeout is incomplete:\n- " + "\n".join(unchecked)
             )
 
-    archive_dir.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(release_dir), str(archive_dir))
+    if discard:
+        shutil.rmtree(release_dir)
+    else:
+        archive_dir.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(release_dir), str(archive_dir))
 
     index_path = planning / "INDEX.md"
     if index_path.is_file():
         index = core.parse_index(index_path)
-        if index.active_release == version or index.release_path == f"releases/{version}":
+        if index.active_release == scope_name or index.release_path == f"releases/{scope_name}":
             clear_active_release(planning)
 
-    print(f"Closed {version}.")
-    print("Release moved to archive.")
-    print("Active release cleared.")
+    if is_task:
+        if discard:
+            print(f"Closed task {scope_name} (discarded).")
+        else:
+            print(f"Closed task {scope_name}.")
+            print("Task moved to archive.")
+        print("Active task cleared.")
+    else:
+        print(f"Closed {scope_name}.")
+        print("Release moved to archive.")
+        print("Active release cleared.")
     return 0
 
 
@@ -458,23 +737,29 @@ def cmd_doctor(args) -> int:
         return 1
     ok(f"{PLANNING_DIR}/ exists at {planning}")
 
-    # T-107: root structure.
-    for name in ("INDEX.md", "PROJECT.md", "ROADMAP.md"):
-        if (planning / name).is_file():
-            ok(f"{name} exists")
-        else:
-            fail(f"{name} missing")
+    index_path = planning / "INDEX.md"
+    if index_path.is_file():
+        ok("INDEX.md exists")
+        index = core.parse_index(index_path)
+    else:
+        fail("INDEX.md missing")
+        index = None
+
+    local_mode = core.is_local_mode(index)
+    if local_mode:
+        ok("local mode (PROJECT.md / ROADMAP.md managed externally)")
+    else:
+        for name in ("PROJECT.md", "ROADMAP.md"):
+            if (planning / name).is_file():
+                ok(f"{name} exists")
+            else:
+                fail(f"{name} missing")
+
     for name in ("releases", "archive"):
         if (planning / name).is_dir():
             ok(f"{name}/ exists")
         else:
             fail(f"{name}/ missing")
-
-    index_path = planning / "INDEX.md"
-    if not index_path.is_file():
-        index = None
-    else:
-        index = core.parse_index(index_path)
 
     releases_dir = planning / "releases"
     release_dirs = (
@@ -482,16 +767,16 @@ def cmd_doctor(args) -> int:
         if releases_dir.is_dir()
         else []
     )
-    # T-103: more than one active release is a hard failure.
+    # T-103: more than one active scope is a hard failure.
     if len(release_dirs) > 1:
         fail(f"multiple active release directories: {', '.join(d.name for d in release_dirs)}")
     elif len(release_dirs) == 1:
         ok(f"single active release directory: {release_dirs[0].name}")
 
-    # Active release contents, PLAN schema and status validation.
     plan = None
     if release_dirs:
         active = release_dirs[0]
+        is_task = not core.is_release_version(active.name)
         for name in ("PLAN.md", "KNOWLEDGE.md", "LOG.md"):
             if (active / name).is_file():
                 ok(f"active release has {name}")
@@ -522,10 +807,7 @@ def cmd_doctor(args) -> int:
             if plan.phases and not plan.invalid_phases:
                 ok(f"all {len(plan.phases)} phase statuses valid")
 
-            # v1.1.2: structural closeout validation. A missing section
-            # marks a legacy (pre-v1.1.2) plan — warn, don't fail, so
-            # existing projects can migrate. Everything else is a hard
-            # structural check; the CLI never judges item semantics.
+            required_closeout = TASK_CLOSEOUT_ITEMS if is_task else CLOSEOUT_ITEMS
             if plan.closeout is None:
                 warn(
                     "PLAN.md has no '## Closeout' section (pre-v1.1.2 plan); "
@@ -534,7 +816,7 @@ def cmd_doctor(args) -> int:
             else:
                 present = {c.text for c in plan.closeout}
                 missing_items = [
-                    item for item in core.CLOSEOUT_ITEMS if item not in present
+                    item for item in required_closeout if item not in present
                 ]
                 if missing_items:
                     fail(
@@ -550,7 +832,6 @@ def cmd_doctor(args) -> int:
                 elif not unchecked and not missing_items:
                     ok("PLAN closeout checklist complete")
 
-    # INDEX <-> actual release directory consistency.
     if index is not None:
         if release_dirs:
             actual = release_dirs[0].name
@@ -576,9 +857,6 @@ def cmd_doctor(args) -> int:
         else:
             ok("INDEX Next Action present")
 
-        # T-201/T-213: INDEX is a projection of PLAN — report drift on
-        # every mechanically synchronized field, don't fail. `plan sync`
-        # repairs all of it.
         if plan is not None and index.active_release and index.active_release != "none":
             drifted = []
             if plan.current_phase and index.current_phase != plan.current_phase:

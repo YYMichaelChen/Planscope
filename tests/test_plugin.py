@@ -57,7 +57,7 @@ def test_plugin_manifest_name():
 
 def test_plugin_manifest_version():
     data = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    assert data["version"] == "1.1.2"
+    assert data["version"] == "1.2.0"
 
 
 def test_marketplace_points_to_plugin_root():
@@ -94,6 +94,11 @@ def test_plugin_scripts_match_canonical():
 def test_plugin_payload_file_set_matches_canonical():
     assert _payload_files(PLUGIN_SKILL) == _payload_files(SKILL_DIR)
 
+
+def test_plugin_references_match_canonical():
+    assert (PLUGIN_SKILL / "references" / "lifecycle.md").read_bytes() == (
+        SKILL_DIR / "references" / "lifecycle.md"
+    ).read_bytes()
 
 # ---- build / drift commands (isolated fake repo) --------------------------------
 

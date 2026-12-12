@@ -7,7 +7,7 @@ encoding so behaviour is identical on Windows and Unix.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -27,7 +27,7 @@ ALLOWED_FILENAMES = {
 # Files that live at the top level of .planning/.
 TOP_LEVEL_FILES = {"INDEX.md", "PROJECT.md", "ROADMAP.md"}
 
-# Files allowed inside a single release directory.
+# Files allowed inside a single release/task scope directory.
 RELEASE_FILES = {"PLAN.md", "KNOWLEDGE.md", "LOG.md", "SUMMARY.md"}
 
 # Document budgets: filename -> (soft limit, hard review) in lines.
@@ -45,14 +45,10 @@ BUDGETS = {
 # missing Status — is invalid and must never pass the close gate.
 PHASE_STATUSES = {"pending", "in_progress", "complete"}
 
-# Canonical release-level PLAN Status values.
+# Canonical release/task-level PLAN Status values.
 RELEASE_STATUSES = {"in_progress", "complete"}
 
-# Canonical PLAN closeout checklist (v1.1.2, governance boundary
-# hardening). A normal close requires a `## Closeout` section in which
-# every one of these items is present and checked. The checklist is the
-# mechanical proof that authority reconciliation was acknowledged; the
-# CLI never attempts semantic repository analysis.
+# Canonical PLAN closeout checklist for SemVer releases (v1.1.2).
 CLOSEOUT_ITEMS = (
     "Acceptance criteria verified",
     "Durable findings classified",
@@ -64,7 +60,19 @@ CLOSEOUT_ITEMS = (
     "SUMMARY.md created",
 )
 
+# Lightweight closeout checklist for task-scoped work (v1.2.0 T-005).
+TASK_CLOSEOUT_ITEMS = (
+    "Acceptance criteria verified",
+    "Durable findings promoted or none needed",
+    "Working state ready to clear",
+)
+
 VERSION_RE = re.compile(r"^v\d+\.\d+(?:\.\d+)?$")
+TASK_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
+
+# Context Map markers indicating that PROJECT.md / ROADMAP.md are owned
+# outside .planning/ (e.g. AGENTS.md + tracked docs/ in local mode).
+LOCAL_MODE_MARKERS = {"[external]", "[none]"}
 
 # Lines rotated out of LOG.md are kept here; archive/ is excluded from
 # the illegal-filename check.
@@ -147,10 +155,40 @@ def section_body(text: str, heading: str) -> Optional[str]:
 def first_value(body: str) -> str:
     """First non-empty, non-bracket-placeholder line of a section body."""
     for line in body.splitlines():
-        value = line.strip()
-        if value and not (value.startswith("[") and value.endswith("]")):
-            return value
+        s = line.strip()
+        if s and not (s.startswith("[") and s.endswith("]")):
+            return s
     return ""
+
+
+def _parse_context_map_refs(text: str) -> tuple[str, str]:
+    """Extract Project: and Roadmap: targets from INDEX Context Map."""
+    cmap = section_body(text, "Context Map") or ""
+    lines = [l.strip() for l in cmap.splitlines() if l.strip()]
+    project_ref = ""
+    roadmap_ref = ""
+    for i, line in enumerate(lines):
+        if line == "Project:" and i + 1 < len(lines):
+            project_ref = lines[i + 1]
+        elif line == "Roadmap:" and i + 1 < len(lines):
+            roadmap_ref = lines[i + 1]
+    return project_ref, roadmap_ref
+
+
+def _parse_constraints(text: str) -> list:
+    """Extract non-placeholder bullet lines from Critical Constraints."""
+    body = section_body(text, "Critical Constraints") or ""
+    items = []
+    for line in body.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if s.startswith("- [") and s.endswith("]"):
+            continue
+        if s.startswith("[") and s.endswith("]"):
+            continue
+        items.append(s)
+    return items
 
 
 @dataclass
@@ -161,6 +199,19 @@ class IndexInfo:
     current_phase: str
     next_action: str
     blockers: str
+    project_ref: str = ""
+    roadmap_ref: str = ""
+    constraints: list = field(default_factory=list)
+
+
+def is_local_mode(index: Optional[IndexInfo]) -> bool:
+    """True when INDEX marks Project and Roadmap as externally governed."""
+    if index is None:
+        return False
+    return (
+        index.project_ref in LOCAL_MODE_MARKERS
+        and index.roadmap_ref in LOCAL_MODE_MARKERS
+    )
 
 
 def parse_index(index_path: Path) -> IndexInfo:
@@ -185,6 +236,8 @@ def parse_index(index_path: Path) -> IndexInfo:
         body = section_body(text, heading)
         return first_value(body) if body is not None else ""
 
+    project_ref, roadmap_ref = _parse_context_map_refs(text)
+
     return IndexInfo(
         active_release=active_release,
         release_path=release_path,
@@ -192,6 +245,9 @@ def parse_index(index_path: Path) -> IndexInfo:
         current_phase=value_of("Current Phase"),
         next_action=value_of("Next Action"),
         blockers=value_of("Current Blockers"),
+        project_ref=project_ref,
+        roadmap_ref=roadmap_ref,
+        constraints=_parse_constraints(text),
     )
 
 
@@ -218,20 +274,23 @@ class PlanInfo:
     # list[CloseoutItem] when a `## Closeout` section exists, else None
     # (legacy pre-v1.1.2 plan).
     closeout: Optional[list] = None
+    objective: str = ""
+    recent_errors: list = field(default_factory=list)
+    phase_bodies: dict = field(default_factory=dict)
+
+    def unchecked_closeout_for(self, required_items: tuple = CLOSEOUT_ITEMS) -> list:
+        """Closeout items that block a normal close for *required_items*."""
+        if self.closeout is None:
+            return list(required_items)
+        unchecked = [c.text for c in self.closeout if not c.checked]
+        present = {c.text for c in self.closeout}
+        unchecked += [item for item in required_items if item not in present]
+        return unchecked
 
     @property
     def unchecked_closeout(self) -> list:
-        """Closeout items that block a normal close.
-
-        Combines unchecked checklist entries with canonical required
-        items that are missing from the section entirely.
-        """
-        if self.closeout is None:
-            return list(CLOSEOUT_ITEMS)
-        unchecked = [c.text for c in self.closeout if not c.checked]
-        present = {c.text for c in self.closeout}
-        unchecked += [item for item in CLOSEOUT_ITEMS if item not in present]
-        return unchecked
+        """Closeout items blocking a normal SemVer release close."""
+        return self.unchecked_closeout_for(CLOSEOUT_ITEMS)
 
     @property
     def open_phases(self) -> list:
@@ -261,12 +320,36 @@ def _phase_status(body: str) -> str:
     return status
 
 
+def _parse_recent_errors(text: str) -> list:
+    """Extract non-empty error entries from optional `## Recent Errors`."""
+    body = section_body(text, "Recent Errors")
+    if not body:
+        return []
+    entries = []
+    for line in body.splitlines():
+        s = line.strip()
+        if not s or s.lower() in ("none", "none."):
+            continue
+        if s.startswith("[") and s.endswith("]"):
+            continue
+        entries.append(s)
+    return entries
+
+
 def parse_plan(plan_path: Path) -> PlanInfo:
     text = read_text(plan_path)
 
     def value_of(heading: str) -> str:
         body = section_body(text, heading)
         return first_value(body) if body is not None else ""
+
+    objective_body = section_body(text, "Objective") or ""
+    obj_lines = [
+        l.strip()
+        for l in objective_body.splitlines()
+        if l.strip() and not (l.strip().startswith("[") and l.strip().endswith("]"))
+    ]
+    objective = " ".join(obj_lines)
 
     current_body = section_body(text, "Current") or ""
     current_lines = [l.strip() for l in current_body.splitlines() if l.strip()]
@@ -278,10 +361,12 @@ def parse_plan(plan_path: Path) -> PlanInfo:
             task = current_lines[i + 1]
 
     phases = []
+    phase_bodies = {}
     for match in re.finditer(r"^###\s+(\S+.*)$", text, re.MULTILINE):
         heading = match.group(1).strip()
         body = section_body(text, heading) or ""
         phases.append(PhaseInfo(heading=heading, status=_phase_status(body)))
+        phase_bodies[heading] = body
 
     closeout_body = section_body(text, "Closeout")
     closeout = None
@@ -302,7 +387,33 @@ def parse_plan(plan_path: Path) -> PlanInfo:
         blockers=value_of("Blockers"),
         phases=phases,
         closeout=closeout,
+        objective=objective,
+        recent_errors=_parse_recent_errors(text),
+        phase_bodies=phase_bodies,
     )
+
+
+def query_markdown_sections(text: str, term: str, heading_prefix: str = "## ") -> list:
+    """Return matching sections split by *heading_prefix* (case-insensitive)."""
+    needle = term.lower()
+    lines = text.splitlines()
+    blocks = []
+    current_header = None
+    current_lines: list[str] = []
+
+    for line in lines:
+        if line.startswith(heading_prefix):
+            if current_header is not None:
+                blocks.append((current_header, "\n".join(current_lines).strip()))
+            current_header = line
+            current_lines = [line]
+        elif current_header is not None:
+            current_lines.append(line)
+
+    if current_header is not None:
+        blocks.append((current_header, "\n".join(current_lines).strip()))
+
+    return [body for _, body in blocks if needle in body.lower()]
 
 
 def budget_state(filename: str, lines: int) -> str:
@@ -319,14 +430,12 @@ def budget_state(filename: str, lines: int) -> str:
 def illegal_planning_files(planning_root: Path) -> list:
     """Files that violate the planning filename whitelist.
 
-    Checked at the top level of .planning/ and inside each release
+    Checked at the top level of .planning/ and inside each release/task
     directory. archive/ content is exempt (historical material).
     """
     illegal = []
     for child in sorted(planning_root.iterdir()):
         if child.is_dir():
-            # Unknown directories at the planning root are not permitted
-            # (e.g. .planning/temp/, .planning/drafts/).
             if child.name not in ("releases", "archive"):
                 illegal.append(child.relative_to(planning_root).as_posix() + "/")
         elif child.name not in ALLOWED_FILENAMES:
@@ -359,6 +468,43 @@ def render_template(name: str, version: str = "") -> str:
     return text
 
 
+def render_task_plan(slug: str) -> str:
+    """Render a lightweight task-scoped PLAN.md (v1.2.0 T-005)."""
+    closeout = "\n".join(f"- [ ] {item}" for item in TASK_CLOSEOUT_ITEMS)
+    return (
+        f"# Task {slug}\n\n"
+        "## Objective\n\n"
+        "[one clear task objective]\n\n"
+        "## Acceptance Criteria\n\n"
+        "- [verifiable criterion]\n\n"
+        "## Status\n\n"
+        "in_progress\n\n"
+        "## Current\n\n"
+        "Phase:\n"
+        "P1\n\n"
+        "Task:\n"
+        "T-001\n\n"
+        "## Phases\n\n"
+        "### P1 [title]\n\n"
+        "Status:\n"
+        "in_progress\n\n"
+        "Tasks:\n\n"
+        "- [ ] T-001 [task]\n\n"
+        "## Recent Errors\n\n"
+        "None.\n\n"
+        "## Blockers\n\n"
+        "None.\n\n"
+        "## Next Action\n\n"
+        "T-001 [single concrete action]\n\n"
+        "## Closeout\n\n"
+        f"{closeout}\n"
+    )
+
+
+def is_release_version(name: str) -> bool:
+    return bool(VERSION_RE.match(name))
+
+
 def validate_version(version: str) -> str:
     if not VERSION_RE.match(version):
         raise PlanError(
@@ -366,3 +512,27 @@ def validate_version(version: str) -> str:
             "(e.g. v0.8, v1.1.0)."
         )
     return version
+
+
+def validate_task_slug(slug: str) -> str:
+    if slug == "none" or is_release_version(slug) or not TASK_SLUG_RE.match(slug):
+        raise PlanError(
+            f"Invalid task slug {slug!r}. Expected lowercase kebab-case "
+            "(2-41 chars, e.g. tauri-cutover, fix-ipc) and not a version string."
+        )
+    return slug
+
+
+def validate_scope_name(name: str) -> tuple[str, bool]:
+    """Validate *name* as either a SemVer release or a task slug.
+
+    Returns ``(name, is_task)``.
+    """
+    if is_release_version(name):
+        return name, False
+    if name != "none" and TASK_SLUG_RE.match(name):
+        return name, True
+    raise PlanError(
+        f"Invalid scope {name!r}. Expected a version (vX.Y / vX.Y.Z) "
+        "or a lowercase task slug (e.g. tauri-cutover)."
+    )

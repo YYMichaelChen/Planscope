@@ -2250,3 +2250,18 @@ Store by lifecycle
 文件可以保存整个项目的历史。
 
 Agent 当前需要看到的，只应该是完成眼前工作所需要的最小集合。
+# 51. v1.2.0 增补：上下文检索、轻量模式与零 Hook 核心策略
+
+基于 v1.1.2 之后的长期真实使用观察，v1.2.0 在不引入数据库、不破坏 Markdown 单一事实源的前提下，补充四项聚焦降噪与省 token 的演进：
+
+1. **单次受限恢复与定向检索（`brief` / `query`）**：
+   - `plan.py brief [--git]` 将跨会话恢复收敛为单次只读 CLI 调用（上限 65 行，自动折叠已完成阶段，仅返回当前阶段任务、阻塞、下一步、近期报错与关键约束），替代连续读取多个规划文件。
+   - `plan.py query <term> [--scope active|project|all]` 机械化“先搜后读”，避免整份加载 `KNOWLEDGE.md` 或 `PROJECT.md`。
+2. **渐进式披露瘦身**：
+   - `SKILL.md` 收紧为高频操作核心（≤260 行），将详细的生命周期、晋升矩阵和迁移说明下沉到按需读取的 `references/lifecycle.md`，降低每次会话的固定 token 开销。
+3. **零冲突本地模式与任务作用域（`init --local` / `open --task`）**：
+   - 对于已由 `AGENTS.md` 和受控 `docs/` 管理项目规则与发布证据的仓库，`init --local` 仅创建 `INDEX.md`（将 `Project`/`Roadmap` 标为 `[external]`）、`releases/`、`archive/`，不强行制造冲突的 `PROJECT.md`/`ROADMAP.md`。
+   - `open --task <slug>` 与 `close <slug> [--discard]` 支持非版本化的多会话重构与排查，保持单活跃作用域不变量，任务完成后可归档或直接清理。
+4. **防死循环、信任边界与零 Hook 核心策略**：
+   - `PLAN.md` 支持可选 `## Recent Errors`（上限 5 条透出到 `brief`，阶段完成清理），配合 3-Strike 规则避免重复尝试同一失败方案；外部网页或抓取内容视为不可信数据，禁止进入 `INDEX.md`/`PLAN.md`。
+   - **零 Hook 核心**：Planscope 核心在四个受支持工具中均不内置任何 Hook，拒绝每轮/每次编辑重复注入（`PreToolUse` / `UserPromptSubmit`）与阻断式 `Stop` 钩子。未来若真实使用证明确有必要评估可选 Hook 适配器（v1.3+），必须同时满足五项硬门槛：（1）默认关闭、显式 opt-in；（2）纯 Python 标准库实现、Windows/Unix 无 bash 依赖；（3）只读且永不阻断；（4）仅绑定上下文丢失边界（`SessionStart` / `PreCompact` 调用 `plan.py brief`），绝不挂在每次编辑或每轮对话；（5）严格限定仓库局部，零跨会话泄漏。

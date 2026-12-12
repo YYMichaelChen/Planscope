@@ -9,7 +9,7 @@ install script, test suite. (Complete.)
 
 Public GitHub release and verified four-tool install. (Complete —
 v1.0 published; marketplace manifest done via v1.1.0 T-302; remaining
-three-tool verification moved to v1.1.0 P4.)
+three-tool verification moved to Later.)
 
 ## v1.1.0
 
@@ -23,7 +23,7 @@ project install, patch versions. (Complete — tagged v1.1.0.)
 Distribution and validation patch: proper Claude plugin root with
 manifest, mechanically generated plugin payload from the canonical
 skill, distribution drift detection, close gates for missing PLAN.md
-and zero-phase plans, full PLAN → INDEX projection drift detection.
+and zero-phase plans, full PLAN -> INDEX projection drift detection.
 (Complete — tagged v1.1.1.)
 
 ## v1.1.2
@@ -34,13 +34,20 @@ Authority Map, destination-classified semantic close, PLAN closeout
 checklist enforced by `plan close`, structural closeout validation in
 `plan doctor`. (Complete — tagged v1.1.2.)
 
+## v1.2.0
+
+Context ergonomics & lightweight scope: single-shot bounded recovery
+(`plan brief [--git]`), targeted knowledge search (`plan query`),
+`SKILL.md` slimmed to 148 lines via on-demand `references/lifecycle.md`,
+zero-conflict local mode (`init --local`), task-scoped lifecycle
+(`open --task <slug>` + `close --discard`), compact `Recent Errors`
+(3-strike anti-loop), untrusted external content isolation, and explicit
+zero-hook core policy. (Complete.)
+
 ## Later
 
-Post-v1.1 real-usage observation (per v1.1.0 spec §36) before any new
-architecture: how large active context becomes, how often manual
-compaction and INDEX drift occur, how often archive is reopened, which
-documents grow too fast, which CLI operations actually save agent
-work. Includes fresh-install verification in Codex CLI, opencode and
-Kimi Code (deferred T-404..T-406). Only after v1.x usage proves the
-need: machine-readable plan state, semantic compaction aids, plugin
-marketplace polish.
+Evaluate after v1.2.0 daily use (especially in `TrainingFeedback` and
+other `AGENTS.md`-governed repos): whether optional, opt-in, pure-Python,
+non-blocking boundary hooks (`SessionStart` / `PreCompact` calling
+`plan brief` only — never `PreToolUse` or blocking `Stop`) add net value;
+fresh-install verification in Codex CLI, opencode and Kimi Code.

@@ -69,3 +69,12 @@ def test_templates_exist():
     for name in ("INDEX.md", "PROJECT.md", "ROADMAP.md", "PLAN.md",
                  "KNOWLEDGE.md", "LOG.md", "SUMMARY.md"):
         assert (SKILL_DIR / "templates" / name).is_file(), f"template {name} missing"
+
+def test_skill_md_compact_budget():
+    lines = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8").splitlines()
+    assert len(lines) <= 260, f"SKILL.md grew to {len(lines)} lines (limit 260)"
+
+
+def test_lifecycle_reference_exists_and_no_hooks_shipped():
+    assert (SKILL_DIR / "references" / "lifecycle.md").is_file()
+    assert not (SKILL_DIR / "hooks").exists(), "Planscope core must remain hook-free"

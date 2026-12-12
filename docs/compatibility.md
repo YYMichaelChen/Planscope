@@ -79,8 +79,25 @@ Every tool ignores unknown fields, so one superset frontmatter serves all four.
    `python <directory containing SKILL.md>/scripts/plan.py <command>`.
 4. Scripts use Python 3 standard library only, invoked via `python`
    (not `./plan`), so they work on Windows and Unix alike.
-5. Filenames are exact-case: `SKILL.md`, templates in `templates/`,
-   scripts in `scripts/`.
+5. Filenames are exact-case: `SKILL.md`, on-demand references in
+   `references/`, templates in `templates/`, scripts in `scripts/`.
+6. `SKILL.md` stays compact (<=260 lines) via progressive disclosure so
+   upfront token load remains small across all four tools; deep lifecycle
+   walkthroughs live in `references/lifecycle.md`.
+
+## Hook policy
+
+Planscope core intentionally ships **zero hooks** across all four tools
+(Claude Code, Codex CLI, opencode, Kimi Code). Hook event names, schemas,
+and shell environments diverge across tools and OSes (especially Windows
+PowerShell vs. POSIX sh), and always-on `PreToolUse` / `UserPromptSubmit`
+re-injection or blocking `Stop` hooks add token noise and UX friction.
+
+Instead, session recovery is an explicit, portable, stdlib-only CLI call:
+`plan.py brief [--git]`. Any future opt-in hook adapter (deferred beyond
+v1.2.0) must remain strictly opt-in, pure-Python, read-only, non-blocking,
+repo-local, and limited to context-loss boundaries (`SessionStart` /
+`PreCompact`).
 
 ## Invocation differences
 

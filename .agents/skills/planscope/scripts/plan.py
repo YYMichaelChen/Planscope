@@ -5,13 +5,15 @@ Usage:
     python plan.py <command> [args]
 
 Commands:
-    init                 Create .planning/ with INDEX, PROJECT, ROADMAP
-    status               Show active release, current work, file budgets
-    open <version>       Start a new release (e.g. v0.8, v1.1.0)
-    sync                 Project PLAN state into INDEX (mechanical)
-    compact              Mechanical hygiene: budgets, illegal files, LOG rotation
-    close <version>      Archive a finished release
-    doctor               Validate planning structure (non-zero exit on failure)
+    init [--local]           Create .planning/ (full or local-only mode)
+    brief [--git]            Print a compact bounded working-context packet
+    query <term>             Search KNOWLEDGE / PROJECT sections without full reads
+    status                   Show active scope, current work, file budgets
+    open <version|--task S>  Start a release (vX.Y.Z) or task scope (--task slug)
+    sync                     Project PLAN state into INDEX (mechanical)
+    compact                  Mechanical hygiene: budgets, illegal files, LOG rotation
+    close <scope>            Archive (or --discard for tasks) a finished scope
+    doctor                   Validate planning structure (non-zero exit on failure)
 """
 
 from __future__ import annotations
@@ -36,13 +38,41 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_init = sub.add_parser("init", help="create .planning/ structure")
     p_init.add_argument("path", nargs="?", default=".", help="project root (default: cwd)")
+    p_init.add_argument(
+        "--local",
+        action="store_true",
+        help="local-only mode: skip PROJECT.md and ROADMAP.md (for AGENTS.md repos)",
+    )
     p_init.set_defaults(func=commands.cmd_init)
+
+    p_brief = sub.add_parser("brief", help="print compact working-context packet")
+    p_brief.add_argument(
+        "--git",
+        action="store_true",
+        help="include compact git status and recent commits",
+    )
+    p_brief.set_defaults(func=commands.cmd_brief)
+
+    p_query = sub.add_parser("query", help="search KNOWLEDGE/PROJECT sections")
+    p_query.add_argument("term", help="ID (F-001, D-001, T-001) or keyword")
+    p_query.add_argument(
+        "--scope",
+        choices=("active", "project", "all"),
+        default="active",
+        help="where to search (default: active KNOWLEDGE.md)",
+    )
+    p_query.set_defaults(func=commands.cmd_query)
 
     p_status = sub.add_parser("status", help="show current planning status")
     p_status.set_defaults(func=commands.cmd_status)
 
-    p_open = sub.add_parser("open", help="open a new release")
-    p_open.add_argument("version", help="release version, e.g. v0.8 or v1.1.0")
+    p_open = sub.add_parser("open", help="open a new release or task scope")
+    p_open.add_argument("version", nargs="?", help="release version, e.g. v0.8 or v1.1.0")
+    p_open.add_argument(
+        "--task",
+        metavar="SLUG",
+        help="open a lightweight non-versioned task scope (lowercase kebab-case)",
+    )
     p_open.set_defaults(func=commands.cmd_open)
 
     p_sync = sub.add_parser("sync", help="project PLAN state into INDEX")
@@ -51,10 +81,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_compact = sub.add_parser("compact", help="mechanical compaction checks")
     p_compact.set_defaults(func=commands.cmd_compact)
 
-    p_close = sub.add_parser("close", help="close and archive a release")
-    p_close.add_argument("version", help="release version, e.g. v0.8")
-    p_close.add_argument("--force", action="store_true",
-                         help="close despite unfinished phases or missing SUMMARY")
+    p_close = sub.add_parser("close", help="close and archive (or discard) a scope")
+    p_close.add_argument("version", help="release version (v0.8) or task slug")
+    p_close.add_argument(
+        "--force",
+        action="store_true",
+        help="close despite unfinished phases or incomplete closeout",
+    )
+    p_close.add_argument(
+        "--discard",
+        action="store_true",
+        help="remove a finished task scope instead of archiving (tasks only)",
+    )
     p_close.set_defaults(func=commands.cmd_close)
 
     p_doctor = sub.add_parser("doctor", help="validate planning structure")

@@ -33,7 +33,8 @@ confirms that reconciliation happened.
 
 ```
 .agents/skills/planscope/     canonical skill source (single source of truth)
-├── SKILL.md                  the skill, portable across all four tools
+├── SKILL.md                  compact core skill (<=260 lines), portable across all four tools
+├── references/               on-demand lifecycle & governance reference (progressive disclosure)
 ├── templates/                INDEX / PROJECT / ROADMAP / PLAN / KNOWLEDGE / LOG / SUMMARY
 └── scripts/plan.py           helper CLI (Python 3, standard library only)
 
@@ -129,13 +130,18 @@ Once the skill is visible to your agent, just work. The agent reads
 The helper CLI handles the mechanical operations:
 
 ```bash
-python .agents/skills/planscope/scripts/plan.py init        # create .planning/
-python .agents/skills/planscope/scripts/plan.py open v0.1   # start a release
-python .agents/skills/planscope/scripts/plan.py status      # where am I?
-python .agents/skills/planscope/scripts/plan.py sync        # mirror PLAN state into INDEX
-python .agents/skills/planscope/scripts/plan.py compact     # hygiene checks + LOG rotation
-python .agents/skills/planscope/scripts/plan.py close v0.1  # final commit: archive + clear
-python .agents/skills/planscope/scripts/plan.py doctor      # validate invariants
+python .agents/skills/planscope/scripts/plan.py init                    # create .planning/ (full mode)
+python .agents/skills/planscope/scripts/plan.py init --local            # local-only mode (for AGENTS.md repos)
+python .agents/skills/planscope/scripts/plan.py open v0.1               # start a SemVer release
+python .agents/skills/planscope/scripts/plan.py open --task fix-ipc     # start a lightweight task scope
+python .agents/skills/planscope/scripts/plan.py brief --git             # bounded recovery packet (<=65 lines)
+python .agents/skills/planscope/scripts/plan.py query F-001             # search KNOWLEDGE/PROJECT without full read
+python .agents/skills/planscope/scripts/plan.py status                  # active scope + file budgets
+python .agents/skills/planscope/scripts/plan.py sync                    # mirror PLAN state into INDEX
+python .agents/skills/planscope/scripts/plan.py compact                 # hygiene checks + LOG rotation
+python .agents/skills/planscope/scripts/plan.py close v0.1              # archive finished release + clear
+python .agents/skills/planscope/scripts/plan.py close fix-ipc --discard # clean local task removal
+python .agents/skills/planscope/scripts/plan.py doctor                  # validate invariants
 ```
 
 ## Develop
