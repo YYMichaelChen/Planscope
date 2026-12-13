@@ -61,6 +61,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="active",
         help="where to search (default: active KNOWLEDGE.md)",
     )
+    p_query.add_argument("--limit", type=int, default=5, help="maximum matches (default 5)")
+    p_query.add_argument("--offset", type=int, default=0, help="number of ranked hits to skip")
     p_query.set_defaults(func=commands.cmd_query)
 
     p_status = sub.add_parser("status", help="show current planning status")
@@ -111,4 +113,6 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    if not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     raise SystemExit(main())

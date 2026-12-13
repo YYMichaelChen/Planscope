@@ -44,6 +44,11 @@ zero-conflict local mode (`init --local`), task-scoped lifecycle
 (3-strike anti-loop), untrusted external content isolation, and explicit
 zero-hook core policy. (Complete.)
 
+## v1.3.0
+
+Bounded recovery and ranked, paginated query, read-only drift warnings,
+local Git advice and progress-based retry guidance. (Complete.)
+
 ## Later
 
 Evaluate after v1.2.0 daily use (especially in `TrainingFeedback` and

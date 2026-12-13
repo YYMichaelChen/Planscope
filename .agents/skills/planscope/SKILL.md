@@ -21,6 +21,20 @@ history into active context.
 
 > Keep the active working set small. Persistent memory is not active context.
 
+## Start Here
+
+1. Skip Micro changes entirely. For other tasks in initialized projects,
+   start with `brief` (`brief --git` on recovery). Follow any WARN guidance;
+   never overwrite stale PLAN state from INDEX. Inspect clipped constraints
+   at source before relying on them.
+2. Without `.planning/`, work directly for simple local fixes. Initialize
+   only for durable work. Prefer `init --local` for an established project
+   documentation system, not merely because AGENTS.md exists. Confirm Git
+   ignores local state; report missing exclusions without changing Git config.
+3. Continue a related active scope. Do not mix unrelated work into it or
+   close it prematurely. If idle, `open --task <slug>` for multi-step work;
+   use a release only for a specified version, never invent one.
+
 ## Planning Root & Modes
 
 All planning state lives under `.planning/`. Only these filenames are
@@ -78,8 +92,8 @@ python <directory containing this SKILL.md>/scripts/plan.py <command>
 | Command | Mechanical action |
 |---|---|
 | `init [--local]` | Create `.planning/` (full or local-only mode) |
-| `brief [--git]` | Print bounded (<=65-line) active recovery packet |
-| `query <term> [--scope active\|project\|all]` | Retrieve matching KNOWLEDGE/PROJECT entries without full reads |
+| `brief [--git]` | Current task first; at most 65 lines and 4000 characters |
+| `query <term> [--scope active\|project\|all] [--limit N] [--offset N]` | ID, title, then body; default 5 hits, 6000 characters total; follow printed offset only as needed |
 | `status` | Show active scope, phase/task, and line budgets |
 | `open <vX.Y[.Z]>` / `open --task <slug>` | Start one release or lightweight task scope |
 | `sync` | Project `PLAN.md` current state into `INDEX.md` |
@@ -116,12 +130,12 @@ full `KNOWLEDGE.md`, or `archive/`.
   `Scope`, `Promotion target`, `Status`). Update `LOG.md` only for
   recovery-worthy validation/state. Never write planning files merely
   because a tool ran.
-- **3-Strike Error Rule**: When an approach fails, log a concise 1-line
-  entry under `PLAN.md` `## Recent Errors` (`- [attempt N/3] <error> -> <mutation>`)
-  and mutate the approach — never repeat the same failing command
-  unchanged. After 3 distinct failures on the same issue, stop and
-  surface the root cause to the user. Prune resolved errors when a phase
-  completes.
+- **No-Progress Rule**: Change hypothesis, evidence source or method after
+  failure. Retry unchanged only with a reason. New evidence that narrows
+  the issue resets the counter. After three consecutive attempts without
+  progress, pause and reassess. Escalate only for missing input, decisions,
+  permissions or exhausted safe options. Append only recovery-worthy unresolved
+  failures to `## Recent Errors` (one line each, oldest first); prune resolved ones.
 - **Future-oriented PLAN**: Collapse completed phases into short
   summaries so unfinished work stays compact and dominant.
 - **Compaction**: Run `plan.py compact` when files grow or repeat, then

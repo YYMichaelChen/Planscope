@@ -36,6 +36,7 @@ from datetime import date
 from pathlib import Path
 
 from . import core
+from .budget import OutputBudget, clip
 from .core import (
     ALLOWED_FILENAMES,
     BUDGETS,
@@ -63,9 +64,8 @@ INDEX_TEMPLATE_PLACEHOLDERS = (
 )
 
 BRIEF_MAX_LINES = 65
-BRIEF_MAX_TASKS = 15
-BRIEF_MAX_ERRORS = 5
-BRIEF_MAX_CONSTRAINTS = 5
+BRIEF_MAX_CHARS = 4000
+QUERY_MAX_CHARS = 6000
 
 
 def cmd_init(args) -> int:
@@ -98,6 +98,16 @@ def cmd_init(args) -> int:
             force_local=True,
         )
         print(f"Initialized local-mode {planning}")
+        try:
+            ignored = subprocess.run(
+                ["git", "check-ignore", "-q", ".planning/"], cwd=target,
+                capture_output=True, timeout=5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass  # Git is optional.
+        else:
+            if ignored.returncode == 1:
+                print("WARN: .planning/ is not ignored. Consider .git/info/exclude.")
         print("Created: INDEX.md (local mode), releases/, archive/")
         print("Next: `plan.py open --task <slug>` or `plan.py open vX.Y`.")
         return 0
@@ -175,10 +185,10 @@ def _git_brief_lines(repo_root: Path) -> list:
         status_lines = [l for l in st.stdout.splitlines() if l.strip()]
         if status_lines:
             out.append("Git:")
-            for line in status_lines[:10]:
+            for line in status_lines[:5]:
                 out.append(f"  {line}")
-            if len(status_lines) > 10:
-                out.append(f"  ... (+{len(status_lines) - 10} more)")
+            if len(status_lines) > 5:
+                out.append(f"  ... (+{len(status_lines) - 5} more)")
         lg = subprocess.run(
             ["git", "log", "-n", "3", "--oneline"],
             cwd=repo_root,
@@ -213,96 +223,128 @@ def _select_active_phase(plan: core.PlanInfo) -> tuple[str, str]:
     return last.heading, plan.phase_bodies.get(last.heading, "")
 
 
-def _extract_phase_tasks(body: str) -> list:
-    """Extract task checklist/bullet lines from a single phase body."""
-    tasks = []
-    for line in body.splitlines():
-        s = line.strip()
-        if s.startswith("- "):
-            tasks.append(s)
-    return tasks
+def _drift(index, plan):
+    fields = (
+        ("Current Phase", plan.current_phase, index.current_phase),
+        ("Current Focus", plan.current_task, index.current_focus),
+        ("Next Action", plan.next_action, index.next_action),
+        ("Current Blockers", plan.blockers, index.blockers),
+    )
+    return [name for name, expected, actual in fields if expected and expected != actual]
+
+
+def _active_path(index):
+    name = index.active_release or "none"
+    if name == "none" and not index.release_path:
+        return None
+    core.validate_scope_name(name)
+    if index.release_path != f"releases/{name}":
+        raise PlanError("Invalid active path in INDEX.md. Run: plan.py doctor")
+    return index.release_path
+
+
+def _work_lines(index, plan):
+    heading, body = _select_active_phase(plan)
+    tasks = [line.strip() for line in body.splitlines() if line.strip().startswith("- ")]
+    current = (plan.current_task or "?").split()[0]
+    pattern = re.compile(r"^-\s+(?:\[[ xX]\]\s+)?" + re.escape(current) + r"\b")
+    selected = next((t for t in tasks if pattern.match(t)), None)
+    yield f"Current: {clip(plan.current_phase or '?', 100)} / {clip(plan.current_task or '?', 180)}"
+    if selected:
+        yield "  " + clip(selected, 180)
+    yield "Next Action: " + clip(plan.next_action or "(none recorded)", 500)
+    yield "Blockers: " + clip(plan.blockers or "None.", 500)
+    if _drift(index, plan):
+        yield "WARN: INDEX is stale. Run: plan.py sync"
+    if plan.status != "complete":
+        if not plan.next_action:
+            yield "WARN: Set Next Action in PLAN.md."
+        if not selected:
+            yield "WARN: Current task not found in active phase. Review PLAN.md."
+        if not plan.current_phase or not (heading == plan.current_phase or heading.startswith(plan.current_phase + " ")):
+            yield "WARN: Current phase not found. Review PLAN.md."
+        elif any(p.heading == heading and p.status == "complete" for p in plan.phases):
+            yield "WARN: Current phase already complete. Update PLAN.md."
+        if sum(p.status == "in_progress" for p in plan.phases) > 1:
+            yield "WARN: Multiple phases in progress. Review PLAN.md."
+    if plan.objective:
+        yield "Objective: " + clip(plan.objective, 240)
+    yield from _constraints(index)
+    if plan.recent_errors:
+        yield "Recent Errors:"
+        for error in plan.recent_errors[-3:]:
+            yield "  " + clip(error, 160)
+        if len(plan.recent_errors) > 3:
+            yield "  ... older errors omitted"
+    if heading:
+        yield "Active phase: " + clip(heading, 120)
+        pending = [t for t in tasks if not re.match(r"^-\s+\[[xX]\]", t)]
+        upcoming = [t for t in pending if t != selected]
+        for task in upcoming[:5]:
+            yield "  " + clip(task, 180)
+        if len(upcoming) > 5:
+            yield f"  ... (+{len(upcoming) - 5} more tasks; see PLAN.md)"
+        yield f"Progress: {len(tasks) - len(pending)}/{len(tasks)} tasks complete"
+    completed = [p.heading.split()[0] for p in plan.phases if p.status == "complete"]
+    if completed:
+        yield "Completed phases: " + clip(", ".join(completed), 100)
+
+
+def _constraints(index):
+    if index.constraints:
+        yield "Constraints:"
+        for item in index.constraints[:5]:
+            yield "  " + clip(item, 150)
+        if len(index.constraints) > 5:
+            yield "  ... more constraints in INDEX.md"
 
 
 def cmd_brief(args) -> int:
-    """v1.2.0 T-001: single-shot bounded working-context recovery packet."""
     planning = core.require_planning_root(Path.cwd())
-    index_path = planning / "INDEX.md"
-    if not index_path.is_file():
-        raise PlanError(f"INDEX.md missing at {index_path}.")
-
-    index = core.parse_index(index_path)
+    path = planning / "INDEX.md"
+    if not path.is_file():
+        raise PlanError("Missing INDEX.md. Run: plan.py doctor")
+    index = core.parse_index(path)
     mode = "local" if core.is_local_mode(index) else "full"
-    active = index.active_release or "none"
-    lines: list[str] = []
+    active = _active_path(index)
 
-    if active == "none" or not index.release_path:
-        lines.append(f"Scope: none (mode: {mode})")
-        lines.append(f"Next Action: {index.next_action or '(none recorded)'}")
-        if index.constraints:
-            lines.append("Constraints:")
-            for item in index.constraints[:BRIEF_MAX_CONSTRAINTS]:
-                lines.append(f"  {item}")
-        if getattr(args, "git", False):
-            lines.extend(_git_brief_lines(planning.parent))
-    else:
-        kind = "release" if core.is_release_version(active) else "task"
-        plan_path = planning / index.release_path / "PLAN.md"
-        if not plan_path.is_file():
-            raise PlanError(f"Active PLAN.md missing at {plan_path}.")
-        plan = core.parse_plan(plan_path)
+    def lines():
+        if active:
+            plan_path = planning / active / "PLAN.md"
+            if not plan_path.is_file():
+                raise PlanError("Active PLAN.md missing. Run: plan.py doctor")
+            plan = core.parse_plan(plan_path)
+            name = index.active_release
+            kind = "release" if core.is_release_version(name) else "task"
+            yield f"Scope: {kind} {clip(name, 100)} (mode: {mode}, status: {clip(plan.status or '?', 40)})"
+            yield from _work_lines(index, plan)
+        else:
+            yield f"Scope: none (mode: {mode})"
+            yield "Next Action: " + clip(index.next_action or "(none recorded)", 500)
+            yield from _constraints(index)
+        if args.git:
+            for line in _git_brief_lines(planning.parent):
+                yield clip(line, 160)
 
-        lines.append(f"Scope: {kind} {active} (mode: {mode}, status: {plan.status or '?'})")
-        if plan.objective:
-            obj = plan.objective
-            if len(obj) > 220:
-                obj = obj[:217].rstrip() + "..."
-            lines.append(f"Objective: {obj}")
-        lines.append(
-            f"Current: {plan.current_phase or '?'} / {plan.current_task or '?'}"
-        )
-
-        completed = [p.heading.split()[0] for p in plan.phases if p.status == "complete"]
-        if completed:
-            lines.append(f"Completed phases: {', '.join(completed)}")
-
-        active_heading, active_body = _select_active_phase(plan)
-        if active_heading:
-            active_status = next(
-                (p.status for p in plan.phases if p.heading == active_heading), ""
-            )
-            lines.append(f"Active phase: {active_heading} [{active_status or '?'}]")
-            tasks = _extract_phase_tasks(active_body)
-            for t in tasks[:BRIEF_MAX_TASKS]:
-                lines.append(f"  {t}")
-            if len(tasks) > BRIEF_MAX_TASKS:
-                lines.append(f"  ... (+{len(tasks) - BRIEF_MAX_TASKS} more tasks)")
-
-        lines.append(f"Blockers: {plan.blockers or 'None.'}")
-        lines.append(f"Next Action: {plan.next_action or '(none recorded)'}")
-
-        if plan.recent_errors:
-            lines.append("Recent Errors:")
-            for err in plan.recent_errors[:BRIEF_MAX_ERRORS]:
-                lines.append(f"  {err}")
-            if len(plan.recent_errors) > BRIEF_MAX_ERRORS:
-                lines.append(
-                    f"  ... (+{len(plan.recent_errors) - BRIEF_MAX_ERRORS} more)"
-                )
-
-        if index.constraints:
-            lines.append("Constraints:")
-            for item in index.constraints[:BRIEF_MAX_CONSTRAINTS]:
-                lines.append(f"  {item}")
-
-        if getattr(args, "git", False):
-            lines.extend(_git_brief_lines(planning.parent))
-
-    if len(lines) > BRIEF_MAX_LINES:
-        lines = lines[: BRIEF_MAX_LINES - 1] + [
-            f"... (truncated to {BRIEF_MAX_LINES}-line brief budget)"
-        ]
-    print("\n".join(lines))
+    marker = "... brief truncated; inspect source for details."
+    budget = OutputBudget(BRIEF_MAX_CHARS - len(marker) - 1, BRIEF_MAX_LINES - 1)
+    for line in lines():
+        if not budget.add(line):
+            print(budget.render())
+            print(marker)
+            return 0
+    print(budget.render())
     return 0
+
+
+def _rank(block, term):
+    heading = block.split("\n", 1)[0].lstrip("# ").lower()
+    if heading.split()[:1] == [term]:
+        return 0
+    title = re.search(r"^Title:\s*(.+)$", block, re.MULTILINE | re.IGNORECASE)
+    if term in heading or (title and term in title[1].lower()):
+        return 1
+    return 2
 
 
 def cmd_query(args) -> int:
@@ -312,6 +354,8 @@ def cmd_query(args) -> int:
     if not term:
         raise PlanError("Query term cannot be empty.")
 
+    if args.limit < 1 or args.offset < 0:
+        raise PlanError("--limit must be positive and --offset non-negative")
     scope = getattr(args, "scope", "active")
     index_path = planning / "INDEX.md"
     index = core.parse_index(index_path) if index_path.is_file() else None
@@ -319,7 +363,7 @@ def cmd_query(args) -> int:
     matches: list[tuple[str, str]] = []
 
     if scope in ("active", "all"):
-        if index and index.release_path:
+        if index and _active_path(index):
             knowledge_path = planning / index.release_path / "KNOWLEDGE.md"
             if knowledge_path.is_file():
                 rel = f"{index.release_path}/KNOWLEDGE.md"
@@ -346,14 +390,28 @@ def cmd_query(args) -> int:
             print("PROJECT.md not present (local mode or not initialized).")
             return 0
 
+    label = clip(repr(term), 120)
     if not matches:
-        print(f"No matches for {term!r} in scope={scope}.")
+        print(f"No matches for {label} in scope={scope}.")
         return 0
 
-    print(f"Found {len(matches)} match(es) for {term!r}:")
-    for source, block in matches:
-        print(f"\n--- {source} ---")
-        print(block)
+    needle = term.lower()
+    matches.sort(key=lambda pair: _rank(pair[1], needle))
+    # Reserve space for header and continuation even when the last hit won't fit.
+    budget = OutputBudget(QUERY_MAX_CHARS - 320)
+    end = args.offset
+    for source, block in matches[end:end + args.limit]:
+        if not budget.add(f"--- {source} ---\n{clip(block, 1200)}"):
+            break
+        end += 1
+    count = len(matches)
+    if end == args.offset:
+        print(f"Found {count} match(es); no results at this offset.")
+        return 0
+    print(f"Found {count} match(es) for {label} in scope={scope}. Showing {args.offset + 1}-{end}:")
+    print(budget.render())
+    if end < count:
+        print(f"{count - end} more matches. Repeat query with --offset {end}")
     return 0
 
 
@@ -858,15 +916,7 @@ def cmd_doctor(args) -> int:
             ok("INDEX Next Action present")
 
         if plan is not None and index.active_release and index.active_release != "none":
-            drifted = []
-            if plan.current_phase and index.current_phase != plan.current_phase:
-                drifted.append("Current Phase")
-            if plan.current_task and index.current_focus != plan.current_task:
-                drifted.append("Current Focus")
-            if plan.next_action and index.next_action != plan.next_action:
-                drifted.append("Next Action")
-            if plan.blockers and index.blockers != plan.blockers:
-                drifted.append("Current Blockers")
+            drifted = _drift(index, plan)
             if drifted:
                 warn(
                     f"INDEX {', '.join(drifted)} is stale. Run: plan sync"

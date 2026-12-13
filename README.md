@@ -124,8 +124,16 @@ overwriting it.
 
 ## Use
 
-Once the skill is visible to your agent, just work. The agent reads
-`.planning/INDEX.md` first and loads only what the current task needs.
+Skip planning for trivial edits. In initialized projects start with `brief`
+(`brief --git` after a break). It prioritizes the current task, next action
+and blockers within 65 lines and 4000 characters. Warnings suggest repairs;
+`brief`, `query`, `status` and `doctor` never edit planning files.
+
+`query` ranks exact IDs above titles and body matches. Use `--scope all`
+for active and project knowledge, never historical archives. Default: up to
+5 hits, 1200 characters per section, 6000 total. `...` marks clipped text;
+inspect the named source for details. Repeat with the suggested `--offset`
+to see further hits, or reduce page size with `--limit`.
 
 The helper CLI handles the mechanical operations:
 

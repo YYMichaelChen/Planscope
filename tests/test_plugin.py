@@ -57,7 +57,8 @@ def test_plugin_manifest_name():
 
 def test_plugin_manifest_version():
     data = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    assert data["version"] == "1.2.0"
+    result = subprocess.check_output([sys.executable, str(SKILL_DIR / "scripts/plan.py"), "--version"], text=True)
+    assert result.strip() == f"planscope {data['version']}"
 
 
 def test_marketplace_points_to_plugin_root():

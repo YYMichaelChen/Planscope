@@ -408,7 +408,11 @@ def query_markdown_sections(text: str, term: str, heading_prefix: str = "## ") -
             current_header = line
             current_lines = [line]
         elif current_header is not None:
-            current_lines.append(line)
+            if heading_prefix == "### " and line.startswith("## "):
+                blocks.append((current_header, "\n".join(current_lines).strip()))
+                current_header = None
+            else:
+                current_lines.append(line)
 
     if current_header is not None:
         blocks.append((current_header, "\n".join(current_lines).strip()))
