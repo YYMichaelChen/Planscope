@@ -1,4 +1,4 @@
-# Four-Tool Compatibility Matrix
+# Tool Compatibility Matrix
 
 The canonical skill lives at `.agents/skills/planscope/SKILL.md`.
 This document records the skill-loading rules of each supported tool and the
@@ -13,16 +13,27 @@ enforces the mechanical parts of this contract.
 | Codex CLI | `.agents/skills/<name>/SKILL.md` (scanned upward to repo root) | `~/.agents/skills/<name>/SKILL.md` | Symlinks supported; optional `agents/openai.yaml` for UI metadata |
 | opencode | `.opencode/skills/`, `.claude/skills/`, `.agents/skills/` | `~/.config/opencode/skills/`, `~/.claude/skills/`, `~/.agents/skills/` | Walks up from cwd to git worktree root |
 | Kimi Code | `.kimi-code/skills/`, `.agents/skills/` | `~/.kimi-code/skills/`, `~/.agents/skills/` | Priority: Project > User > Extra (`extra_skill_dirs`) > Built-in |
+| Oh My Pi | `.omp/skills/` | `~/.omp/agent/skills/` | Native provider; shared `.agents/skills/` also supported |
 
-`.agents/skills/` is the common denominator of Codex, opencode and Kimi Code,
-so it holds the canonical source. Only Claude Code needs a mirror.
+`python install.py --project <path>` installs the shared `.agents/skills/`
+copy and both `.claude/skills/` and `.omp/skills/` mirrors. `--check --project`
+checks all three, so older installs need one update. The installer skips
+its own canonical source in the Planscope checkout.
 
-Since v1.1.0, `python install.py --project <path>` installs **both**
-project-level surfaces in one command: the `.agents/skills/planscope`
-copy (skipped with `SKIP canonical source already present` when the
-destination is the Planscope repository itself) and the
-`.claude/skills/planscope` mirror. `--check --project <path>` validates
-both.
+## Oh My Pi: native skills
+
+`--project-omp [path]` installs only `.omp/skills/planscope/`. OMP scans
+ancestor projects up to the repository or home boundary. `--global-omp`
+targets `~/.omp/agent/skills/planscope/`; pass the **agent directory** from
+`omp config path` (or `omp --profile work config path`) for a relocated or
+named profile. Neither target edits OMP settings or installs an extension.
+
+The native provider takes precedence over `.claude` and `.agents` copies.
+Identical copies collapse; differing versions can appear under extra names.
+Use `omp skill list --json` in the target project to inspect the selected
+path. If absent, check `skills.enabled`, `skills.enablePiProject` or
+`skills.enablePiUser` and any skill filters. See OMP's `omp://skills.md`
+and `omp://config-usage.md` for discovery rules.
 
 ## Claude Code: two distribution paths
 
@@ -58,17 +69,17 @@ Both pass (`Validation passed`). Re-run these commands after changing
 
 ## Frontmatter rules
 
-| Field | Claude Code | Codex CLI | opencode | Kimi Code |
-|---|---|---|---|---|
-| `name` | required | required | required; must match directory name; regex `^[a-z0-9]+(-[a-z0-9]+)*$` | required (case-insensitive) |
-| `description` | required | required | required; ≤ 1024 chars | required |
-| `license` | ignored | ignored | optional | ignored |
-| `compatibility` | ignored | ignored | optional | ignored |
-| `metadata` | ignored | ignored | optional (string map) | ignored |
-| `allowed-tools` | optional | ignored | ignored | ignored |
-| `type` / `disableModelInvocation` / `arguments` | ignored | ignored | ignored | optional |
+| Field | Claude Code | Codex CLI | opencode | Kimi Code | Oh My Pi (native) |
+|---|---|---|---|---|---|
+| `name` | required | required | required; must match directory name; regex `^[a-z0-9]+(-[a-z0-9]+)*$` | required (case-insensitive) | defaults to directory name; no path separators |
+| `description` | required | required | required; ≤ 1024 chars | required | required |
+| `license` | ignored | ignored | optional | ignored | metadata |
+| `compatibility` | ignored | ignored | optional | ignored | metadata |
+| `metadata` | ignored | ignored | optional (string map) | ignored | metadata |
+| `allowed-tools` | optional | ignored | ignored | optional | metadata |
+| `type` / `disableModelInvocation` / `arguments` | ignored | ignored | ignored | optional | `disableModelInvocation` hides from model catalog |
 
-Every tool ignores unknown fields, so one superset frontmatter serves all four.
+One superset frontmatter serves all supported hosts.
 
 ## Portability rules for the canonical source
 
@@ -82,13 +93,13 @@ Every tool ignores unknown fields, so one superset frontmatter serves all four.
 5. Filenames are exact-case: `SKILL.md`, on-demand references in
    `references/`, templates in `templates/`, scripts in `scripts/`.
 6. `SKILL.md` stays compact (<=260 lines) via progressive disclosure so
-   upfront token load remains small across all four tools; deep lifecycle
+   upfront token load remains small across hosts; deep lifecycle
    walkthroughs live in `references/lifecycle.md`.
 
 ## v1.5.0 verification scope
 
-`tests/test_installed_recovery.py` starts with fresh project copies and
-executes the helper from both discovery paths through local initialization,
+At v1.5.0, `tests/test_installed_recovery.py` started with fresh project copies and
+executed the helper from both then-supported paths through local initialization,
 interruption, recovery and task close. This verifies the installed files,
 not host discovery or model behavior. Claude Code, Codex CLI, opencode and
 Kimi Code were unavailable on the release runner; no current host versions,
@@ -105,8 +116,7 @@ explicit recovery against boundary injection only on paired, isolated runs.
 
 ## Hook policy
 
-Planscope core intentionally ships **zero hooks** across all four tools
-(Claude Code, Codex CLI, opencode, Kimi Code). Hook event names, schemas,
+Planscope core intentionally ships **zero hooks**. Hook event names, schemas,
 and shell environments diverge across tools and OSes (especially Windows
 PowerShell vs. POSIX sh), and always-on `PreToolUse` / `UserPromptSubmit`
 re-injection or blocking `Stop` hooks add token noise and UX friction.
@@ -123,6 +133,10 @@ repo-local, and limited to context-loss boundaries (`SessionStart` /
   `description`, or explicitly by the user.
 - Kimi Code: also supports explicit `/skill:planscope`; implicit triggering
   is on by default (`disableModelInvocation` not set).
+- Oh My Pi: `/skill:planscope [request]` when `skills.enableSkillCommands`
+  is enabled. The model can read `skill://planscope` and assets such as
+  `skill://planscope/references/lifecycle.md` on demand. A slash invocation
+  supplies the skill directory; run the bundled helper from the project cwd.
 
 ## Verified with
 

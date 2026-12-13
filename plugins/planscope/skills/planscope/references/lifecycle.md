@@ -137,8 +137,8 @@ Run `doctor` before retrying; use `sync` only for stale projected fields.
 
 ## 7. Hook Policy
 
-Planscope core ships **zero hooks** across all four supported tools
-(Claude Code, Codex CLI, opencode, Kimi Code). Recovery relies on explicit
+Planscope core ships **zero hooks** across all supported tools.
+Recovery relies on explicit
 `plan.py brief [--git]` and `plan.py query <term>` invocations, avoiding
 per-edit token re-injection, blocking stop gates, cross-session bleed,
 and OS/shell fragility.

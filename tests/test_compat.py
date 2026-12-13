@@ -1,8 +1,4 @@
-"""Frontmatter and naming compliance across Claude Code, Codex, opencode, Kimi.
-
-These tests are the regression guard for four-tool compatibility:
-if the canonical SKILL.md ever drifts out of any tool's rules, they fail.
-"""
+"""Shared frontmatter rules for Claude Code, Codex, opencode, Kimi and Oh My Pi."""
 
 import re
 
@@ -43,8 +39,8 @@ def test_skill_file_location_and_name():
 
 def test_required_fields_present():
     fields = parse_frontmatter((SKILL_DIR / "SKILL.md").read_text(encoding="utf-8"))
-    assert fields.get("name"), "frontmatter 'name' is required by all four tools"
-    assert fields.get("description"), "frontmatter 'description' is required by all four tools"
+    assert fields.get("name"), "portable skills need an explicit name"
+    assert fields.get("description"), "native Oh My Pi discovery requires a description"
 
 
 def test_name_matches_directory_and_opencode_regex():

@@ -5,30 +5,22 @@ The canonical skill source lives at:
 
     .agents/skills/planscope/      (this repo)
 
-That location is discovered natively by Codex CLI, opencode and
-Kimi Code. Claude Code only scans .claude/skills/, so this script
-mirrors the canonical source there (copy by default, directory
-junction/symlink with --link for live development).
+Codex CLI, opencode and Kimi Code discover .agents/skills/ directly.
+Oh My Pi can also read it, but prefers its native .omp/skills/ directory.
+Claude Code requires .claude/skills/.
 
 Usage:
-    python install.py --project [PATH] [--link]   # -> PATH/.agents/skills/ + PATH/.claude/skills/
-    python install.py --global [--link]           # -> ~/.claude/skills/planscope
-    python install.py --global-agents [--link]    # -> ~/.agents/skills/planscope
-    python install.py --check [--project PATH]    # report drift, no changes
-    python install.py --build-plugin              # generate plugins/planscope/ from the canonical source
-    python install.py --check-plugin              # verify the plugin payload matches the canonical source
+    python install.py --project [PATH]       # all three project directories
+    python install.py --project-omp [PATH]   # only PATH/.omp/skills/
+    python install.py --global-omp [DIR]     # skills/ under the OMP agent directory
+    python install.py --global               # ~/.claude/skills/
+    python install.py --global-agents        # ~/.agents/skills/
+    python install.py --build-plugin         # generate the Claude plugin payload
+    python install.py --check-plugin         # verify the generated payload
 
---project installs BOTH project-level surfaces from one command:
-the canonical copy at .agents/skills/planscope (native for Codex CLI,
-opencode and Kimi Code) and the .claude/skills/planscope mirror Claude
-Code requires. When the destination resolves to this repository's own
-canonical source, the installer skips it instead of overwriting itself.
-
-Distribution surfaces (v1.1.1):
-
-    .agents/skills/     = direct skill distribution (Codex/opencode/Kimi)
-    .claude/skills/     = direct Claude skill installation
-    plugins/planscope/  = Claude plugin / marketplace distribution
+Use --link for a live junction/symlink instead of a copy, or --check to
+report drift without changing the destination. The installer skips the
+canonical source rather than overwriting itself.
 
 plugins/planscope/ is a GENERATED artifact: --build-plugin copies the
 canonical skill tree into plugins/planscope/skills/planscope/, and
@@ -173,8 +165,14 @@ def build_plugin(check: bool) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Install the planscope skill.")
     targets = parser.add_argument_group("targets (at least one required)")
-    targets.add_argument("--project", nargs="?", const=".", default=None,
-                         help="project root (default: cwd) -> .agents/skills/ + .claude/skills/")
+    projects = targets.add_mutually_exclusive_group()
+    projects.add_argument("--project", nargs="?", const=".", metavar="PATH",
+                          help="project root (default: cwd) -> .agents, .claude and .omp skills")
+    projects.add_argument("--project-omp", nargs="?", const=".", metavar="PATH",
+                          help="Oh My Pi only: project root (default: cwd) -> .omp/skills/")
+    targets.add_argument("--global-omp", nargs="?", type=Path, metavar="AGENT_DIR",
+                         const=Path("~/.omp/agent"),
+                         help="Oh My Pi agent directory (default: ~/.omp/agent) -> skills/")
     targets.add_argument("--global", dest="global_claude", action="store_true",
                          help="-> ~/.claude/skills/")
     targets.add_argument("--global-agents", action="store_true",
@@ -195,22 +193,22 @@ def main(argv=None) -> int:
     if args.check_plugin:
         rc |= build_plugin(check=True)
 
-    if not any([args.project is not None, args.global_claude, args.global_agents]):
-        # Plugin modes are self-contained; installation targets stay required otherwise.
-        if args.build_plugin or args.check_plugin:
-            return rc
-        parser.error("choose at least one target: --project, --global, --global-agents")
     dests = []
-    if args.project is not None:
-        project = Path(args.project).resolve()
-        # T-301: one command -> every supported project-level surface.
-        dests.append(project / ".agents" / "skills" / SKILL_NAME)
-        dests.append(project / ".claude" / "skills" / SKILL_NAME)
+    if args.project is not None or args.project_omp is not None:
+        project = Path(args.project if args.project is not None else args.project_omp).resolve()
+        if args.project is not None:
+            dests.append(project / ".agents" / "skills" / SKILL_NAME)
+            dests.append(project / ".claude" / "skills" / SKILL_NAME)
+        dests.append(project / ".omp" / "skills" / SKILL_NAME)
+    if args.global_omp is not None:
+        dests.append(args.global_omp.expanduser().resolve() / "skills" / SKILL_NAME)
     if args.global_claude:
         dests.append(Path.home() / ".claude" / "skills" / SKILL_NAME)
     if args.global_agents:
         dests.append(Path.home() / ".agents" / "skills" / SKILL_NAME)
 
+    if not dests and not (args.build_plugin or args.check_plugin):
+        parser.error("choose an installation target or plugin action (see --help)")
     for dest in dests:
         rc |= install(dest, link=args.link, check=args.check)
     return rc

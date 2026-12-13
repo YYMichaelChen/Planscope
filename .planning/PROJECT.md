@@ -11,10 +11,8 @@
 
 ## Cross-Release Constraints
 
-- `.agents/skills/` is the discovery path shared by Codex, opencode and
-  Kimi Code; Claude Code requires a mirror under `.claude/skills/`.
-- All four tools ignore unknown SKILL.md frontmatter fields — keep one
-  superset frontmatter, never per-tool forks.
+- Discovery paths and frontmatter: see `docs/compatibility.md`. Keep one
+  canonical source, never per-tool forks.
 - Helper CLI (`scripts/plan.py`) is Python 3 standard library only and
   must run on Windows and Unix.
 - The CLI performs mechanical operations only; semantic compaction and
@@ -37,8 +35,7 @@ Authoritative destination:
 docs/compatibility.md
 
 Reason:
-It is the only project-level path discovered natively by three of the
-four supported tools; Claude Code is served by a sync script.
+The shared path avoids per-tool forks; see `docs/compatibility.md` for native mirrors.
 
 ### D-002
 

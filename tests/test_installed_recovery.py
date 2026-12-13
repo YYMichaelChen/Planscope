@@ -8,7 +8,7 @@ import pytest
 from conftest import REPO_ROOT
 
 
-@pytest.mark.parametrize('surface', ['.claude', '.agents'])
+@pytest.mark.parametrize('surface', ['.claude', '.agents', '.omp'])
 def test_fresh_local_install_interruption_and_close(tmp_path, surface):
     def run(script, *args):
         result = subprocess.run([sys.executable, str(script), *args], cwd=tmp_path,

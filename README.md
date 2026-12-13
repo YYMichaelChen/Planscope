@@ -14,7 +14,7 @@ Persistent Knowledge → Scoped Storage → Context Routing → Small Working Se
 ```
 
 See [docs/design.md](docs/design.md) for the full design rationale and
-[docs/compatibility.md](docs/compatibility.md) for the four-tool
+[docs/compatibility.md](docs/compatibility.md) for the host
 compatibility matrix. Release-specific development plans and
 specifications live in the untracked local `dev/` directory
 (`dev/v<version>-<topic>.md`).
@@ -33,7 +33,7 @@ confirms that reconciliation happened.
 
 ```
 .agents/skills/planscope/     canonical skill source (single source of truth)
-├── SKILL.md                  compact core skill (<=260 lines), portable across all four tools
+├── SKILL.md                  compact core skill (<=260 lines), portable across hosts
 ├── references/               on-demand lifecycle & governance reference (progressive disclosure)
 ├── templates/                INDEX / PROJECT / ROADMAP / PLAN / KNOWLEDGE / LOG / SUMMARY
 └── scripts/plan.py           helper CLI (Python 3, standard library only)
@@ -44,7 +44,7 @@ plugins/planscope/            generated Claude plugin package (marketplace distr
 
 .claude-plugin/marketplace.json   Claude Code plugin marketplace manifest
 install.py                    syncs the skill into tool-specific directories
-tests/                        pytest suite, incl. four-tool compliance checks
+tests/                        pytest suite, including cross-host compatibility checks
 docs/                         product documentation (design, specs, compatibility)
 .planning/                    active planning state (dogfooded with Planscope)
 ```
@@ -64,7 +64,7 @@ state. Keep the two distinct — documentation is not execution context.
 
 ## Supported tools
 
-One skill source, four agents:
+One skill source, five agents:
 
 | Tool | Project-level discovery |
 |---|---|
@@ -72,6 +72,7 @@ One skill source, four agents:
 | Codex CLI | `.agents/skills/planscope/` (native) |
 | opencode | `.agents/skills/planscope/` (native) |
 | Kimi Code | `.agents/skills/planscope/` (native) |
+| Oh My Pi (OMP) | `.omp/skills/planscope/` (native); also reads `.agents/skills/` |
 
 ## Install
 
@@ -79,7 +80,7 @@ Clone this repository, then:
 
 ```bash
 # into the current project for ALL supported tools:
-# .agents/skills/ (Codex / opencode / Kimi Code, native) + .claude/skills/ (Claude Code)
+# .agents/skills/ + .claude/skills/ + .omp/skills/
 python install.py --project .
 
 # live development: junction/symlink instead of copy
@@ -101,14 +102,38 @@ python install.py --build-plugin
 python install.py --check-plugin
 ```
 
+### Oh My Pi only
+
+Choose one install from the Planscope checkout:
+
+```bash
+python install.py --project-omp /path/to/project  # only this project
+python install.py --global-omp                    # default ~/.omp/agent
+python install.py --global-omp "$(omp config path)"  # active profile or custom agent dir
+```
+
+Add `--check` to the same command to check for drift, or `--link` for live
+updates from this checkout. In the target project, run `omp skill list --json`
+to check which `planscope` was found. Start an OMP session and invoke:
+
+```text
+/skill:planscope Resume the current task using brief --git.
+```
+
+OMP can read `skill://planscope` and its bundled files on demand. For manual
+CLI use, run Python **from the project root**, passing the installed helper
+path, e.g. `python .omp/skills/planscope/scripts/plan.py brief --git` for a
+project install. A global install shares the skill, not `.planning/` state.
+
 ## Distribution paths
 
-Three surfaces, one canonical skill:
+Four surfaces, one canonical skill:
 
 | Surface | Mechanism | Audience |
 |---|---|---|
 | `.agents/skills/planscope/` | `install.py --project` (copy) | Codex CLI / opencode / Kimi Code (native) |
 | `.claude/skills/planscope/` | `install.py --project` (mirror) | Claude Code (direct skill install) |
+| `.omp/skills/planscope/` | `install.py --project` or `--project-omp` | Oh My Pi (native) |
 | `plugins/planscope/` | `install.py --build-plugin` + marketplace | Claude Code (plugin / marketplace install) |
 
 The plugin package is how this repository is consumed through the
@@ -180,9 +205,9 @@ for recovery after an interrupted move.
 python -m pytest tests/
 ```
 
-`tests/test_compat.py` is the four-tool compliance guard: it validates the
-SKILL.md frontmatter against the naming, description-length and portability
-rules of Claude Code, Codex CLI, opencode and Kimi Code.
+`tests/test_compat.py` checks shared SKILL.md naming, description-length
+and portability rules. `tests/test_installed_recovery.py` exercises the
+helper from each project installation path.
 
 ## License
 

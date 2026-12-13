@@ -8,7 +8,7 @@ description: >
   multi-step development, complex debugging, or work needing durable
   context across sessions. Small local changes should bypass planning.
 license: MIT
-compatibility: claude-code, codex, opencode, kimi-code
+compatibility: claude-code, codex, opencode, kimi-code, oh-my-pi
 metadata:
   homepage: https://github.com/YYMichaelChen/Planscope
 allowed-tools: Read Write Edit Bash Glob Grep
@@ -86,6 +86,8 @@ Two initialization modes exist:
 
 ## Helper CLI
 
+Run from the target project, not the skill directory. Resolve the script
+relative to this skill (the supplied skill directory in Oh My Pi).
 Python 3 standard library only (Windows and Unix):
 
 ```

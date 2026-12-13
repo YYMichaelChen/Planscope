@@ -1501,8 +1501,9 @@ INDEX Next Action 是否为空
 # 36. 推荐仓库结构
 
 Skill Repository（canonical 源放在 `.agents/skills/planscope/`，
-Codex / opencode / Kimi Code 原生发现该路径；Claude Code 由
-`install.py` 同步到 `.claude/skills/planscope/`）：
+Codex / opencode / Kimi Code 直接发现该路径；`install.py` 将同一份技能
+同步到 Claude Code 的 `.claude/skills/planscope/` 和 Oh My Pi 的
+`.omp/skills/planscope/`）：
 
 ```
 Planscope/
@@ -1511,7 +1512,7 @@ Planscope/
 ├── LICENSE
 ├── skill-development-plan.md
 ├── docs/
-│   └── compatibility.md        # 四工具兼容矩阵
+│   └── compatibility.md        # 五工具兼容矩阵
 │
 ├── .agents/skills/planscope/
 │   ├── SKILL.md
@@ -1535,7 +1536,7 @@ Planscope/
 │
 └── tests/
     ├── conftest.py
-    ├── test_compat.py          # 四工具 frontmatter 合规
+    ├── test_compat.py          # 五工具 frontmatter 合规
     ├── test_init.py
     ├── test_status.py
     ├── test_close.py

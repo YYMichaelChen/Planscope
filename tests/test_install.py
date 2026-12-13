@@ -4,10 +4,12 @@ The canonical-skip test uses a fixture copy of install.py plus a minimal
 skill source inside tmp_path, so the real repository is never touched.
 """
 
+import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+
+import pytest
 
 from conftest import REPO_ROOT
 
@@ -26,28 +28,26 @@ def run_install(*args, cwd):
     )
 
 
-def test_project_install_creates_both_surfaces(tmp_path):
+def test_project_install_creates_all_surfaces(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
     result = run_install("--project", str(project), cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     assert (project / ".agents" / "skills" / "planscope" / "SKILL.md").is_file()
     assert (project / ".claude" / "skills" / "planscope" / "SKILL.md").is_file()
+    assert (project / ".omp" / "skills" / "planscope" / "SKILL.md").is_file()
 
 
-def test_project_install_check_validates_both(tmp_path):
+@pytest.mark.parametrize("surface", [".agents", ".claude", ".omp"])
+def test_project_install_check_detects_drift(tmp_path, surface):
     project = tmp_path / "project"
     project.mkdir()
     assert run_install("--project", str(project), cwd=tmp_path).returncode == 0
 
     check = run_install("--check", "--project", str(project), cwd=tmp_path)
     assert check.returncode == 0, check.stdout
-    assert ".agents" in check.stdout
-    assert ".claude" in check.stdout
-
-    # Drift on either surface must fail the check.
-    claude_skill = project / ".claude" / "skills" / "planscope" / "SKILL.md"
-    claude_skill.write_text("drifted", encoding="utf-8")
+    skill = project / surface / "skills" / "planscope" / "SKILL.md"
+    skill.write_text("drifted", encoding="utf-8")
     check = run_install("--check", "--project", str(project), cwd=tmp_path)
     assert check.returncode == 1
     assert "DRIFTED" in check.stdout
@@ -58,7 +58,37 @@ def test_project_install_check_reports_missing(tmp_path):
     project.mkdir()
     check = run_install("--check", "--project", str(project), cwd=tmp_path)
     assert check.returncode == 1
-    assert check.stdout.count("MISSING") == 2
+    for surface in (".agents", ".claude", ".omp"):
+        assert f"MISSING   {project / surface / 'skills' / 'planscope'}" in check.stdout
+
+
+def test_omp_only_preserves_other_surfaces(tmp_path):
+    other = tmp_path / ".agents/skills/planscope/SKILL.md"
+    other.parent.mkdir(parents=True)
+    other.write_text("independent copy", encoding="utf-8")
+    result = run_install("--project-omp", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / ".omp/skills/planscope/SKILL.md").read_bytes() == (SKILL_DIR / "SKILL.md").read_bytes()
+    assert other.read_text(encoding="utf-8") == "independent copy"
+    assert not (tmp_path / ".claude").exists()
+    assert run_install("--project-omp", "--check", cwd=tmp_path).returncode == 0
+
+
+def test_omp_global_isolated_from_project_and_other_profiles(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("USERPROFILE" if os.name == "nt" else "HOME", str(home))
+    default = home / ".omp/agent"
+    profile = home / ".omp/profiles/work/agent"
+    helper = "skills/planscope/scripts/plan.py"
+    assert run_install("--global-omp", str(profile), cwd=tmp_path).returncode == 0
+    assert (profile / helper).is_file()
+    assert not default.exists()
+    assert run_install("--check", "--global-omp", cwd=tmp_path).returncode == 1
+    assert not default.exists()
+    assert run_install("--global-omp", cwd=tmp_path).returncode == 0
+    assert (default / helper).is_file()
+    assert not (tmp_path / ".omp").exists()
 
 
 def test_install_skips_canonical_source(tmp_path):
@@ -94,7 +124,6 @@ def test_install_skips_existing_link_to_canonical(tmp_path):
     try:
         claude_dest.symlink_to(src, target_is_directory=True)
     except (OSError, NotImplementedError):
-        import pytest
         pytest.skip("symlinks unavailable")
 
     result = subprocess.run(
