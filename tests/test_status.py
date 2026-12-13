@@ -58,7 +58,7 @@ def test_status_reports_active_release_and_budgets(tmp_path):
     result = run_plan("status", cwd=tmp_path)
     assert result.returncode == 0
     assert "Active release: v0.1" in result.stdout
-    assert "Current phase: P1" in result.stdout
+    assert "Current phase: PH1" in result.stdout
     assert "Current task: T-001" in result.stdout
     assert "INDEX.md" in result.stdout
     assert "Next:" in result.stdout

@@ -38,7 +38,7 @@ exist under `.planning/releases/` at any time.
 - **ROADMAP.md** (soft 150 / hard 250 lines, full mode only): High-level
   direction only; no task checklists or implementation detail.
 - **PLAN.md** (soft 200 / hard 300 lines): Active release/task objective,
-  acceptance criteria, canonical `Current` state, phases (`P1..Pn`),
+  acceptance criteria, canonical `Current` state, phases (`PH1..PHn`),
   optional `## Recent Errors` (active unresolved attempts only, pruned on
   phase close), `Blockers`, `Next Action`, and `## Closeout`.
 - **KNOWLEDGE.md** (soft 200 / hard 300 lines): Selective reusable

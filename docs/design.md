@@ -280,7 +280,7 @@ T-014 Refresh-token expiration fix
 
 ## Current Phase
 
-P2 Implementation
+PH2 Implementation
 
 ## Next Action
 
@@ -486,12 +486,12 @@ in_progress
 
 ## Current
 
-Phase: P2
+Phase: PH2
 Task: T-014
 
 ## Phases
 
-### P1 Architecture
+### PH1 Architecture
 
 Status: complete
 
@@ -503,7 +503,7 @@ Related:
 D-003
 F-005
 
-### P2 Refresh Token
+### PH2 Refresh Token
 
 Status: in_progress
 
@@ -512,7 +512,7 @@ Tasks:
 - [ ] T-014 Fix expiration calculation
 - [ ] T-015 Implement token rotation tests
 
-### P3 Session Management
+### PH3 Session Management
 
 Status: pending
 
@@ -532,12 +532,12 @@ T-014 Fix expiration calculation.
 
 # 10. Phase 命名协议
 
-Phase ID 必须统一：
+阶段 ID 使用 `PH` 前缀。`P0`、`P1` 等保留给可选的优先级标记。
 
 ```
-P1
-P2
-P3
+PH1
+PH2
+PH3
 ...
 ```
 
@@ -582,7 +582,7 @@ ID 是稳定标识。
 例如：
 
 ```
-P2 — Refresh Token
+PH2 — Refresh Token
 T-014 — Fix expiration calculation
 F-009 — Redis TTL uses seconds
 D-004 — Keep token validation synchronous
@@ -595,7 +595,7 @@ D-004 — Keep token validation synchronous
 例如：
 
 ```
-### P1 Investigation
+### PH1 Investigation
 
 - [x] Search existing implementation
 - [x] Review token parser
@@ -608,7 +608,7 @@ D-004 — Keep token validation synchronous
 Phase 完成以后应压缩为：
 
 ```
-### P1 Investigation
+### PH1 Investigation
 
 Status: complete
 
@@ -790,7 +790,7 @@ LOG 不是永久历史。
 ## Current State
 
 Phase:
-P2
+PH2
 
 Task:
 T-014
@@ -1431,7 +1431,7 @@ plan doctor
 
 ```
 Active release: v0.8
-Current phase: P2
+Current phase: PH2
 Current task: T-014
 
 INDEX        47 lines   OK
@@ -1729,7 +1729,7 @@ LOG files normally do not need to be reopened.
 
 Use stable IDs:
 
-- Phase: `P1`, `P2`, ...
+- Phase: `PH1`, `PH2`, ...
 - Task: `T-001`, `T-002`, ...
 - Finding: `F-001`, `F-002`, ...
 - Decision: `D-001`, `D-002`, ...
@@ -1878,14 +1878,14 @@ in_progress
 ## Current
 
 Phase:
-P1
+PH1
 
 Task:
 T-001
 
 ## Phases
 
-### P1 [title]
+### PH1 [title]
 
 Status:
 in_progress
@@ -1895,7 +1895,7 @@ Tasks:
 - [ ] T-001 [task]
 - [ ] T-002 [task]
 
-### P2 [title]
+### PH2 [title]
 
 Status:
 pending
@@ -1927,7 +1927,7 @@ Scope:
 task | release | project
 
 Related:
-[T-xxx / Pn / D-xxx]
+[T-xxx / PHn / D-xxx]
 
 Finding:
 
@@ -1950,7 +1950,7 @@ Impact:
 ## Current State
 
 Phase:
-[Pn]
+[PHn]
 
 Task:
 [T-xxx]

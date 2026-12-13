@@ -71,7 +71,7 @@ def test_close_rejects_missing_plan(tmp_path):
 def _strip_all_phases(release):
     plan = release / "PLAN.md"
     text = plan.read_text(encoding="utf-8")
-    start = text.index("### P1")
+    start = text.index("### PH1")
     end = text.index("## Blockers")
     plan.write_text(text[:start] + text[end:], encoding="utf-8")
 
@@ -125,7 +125,7 @@ def test_compact_clean_project(tmp_path):
 def test_compact_rotates_oversized_log(tmp_path):
     planning, release = _fresh_release(tmp_path)
     log = release / "LOG.md"
-    header = "# Work Log\n\n## Current State\n\nPhase:\nP1\n\nTask:\nT-001\n\nNext:\nnothing\n\nBlockers:\nNone.\n"
+    header = "# Work Log\n\n## Current State\n\nPhase:\nPH1\n\nTask:\nT-001\n\nNext:\nnothing\n\nBlockers:\nNone.\n"
     activity = "\n## Recent Activity\n\n" + "\n".join(f"entry {i}" for i in range(300))
     log.write_text(header + activity, encoding="utf-8")
 

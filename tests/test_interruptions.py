@@ -62,7 +62,7 @@ def test_hotfix_return(tmp_path, name, local):
     cli(tmp_path, 'resume', name)
     assert snapshot(active) == before
     out = cli(tmp_path, 'brief', '--git')
-    assert 'Current: P1 / T-042' in out and 'check saved progress' in out
+    assert 'Current: PH1 / T-042' in out and 'check saved progress' in out
     assert 'Waiting on review' in out and 'Keep synthetic data' in out and 'WARN' not in out
     assert 'No matches' in cli(tmp_path, 'query', 'hotfix-only', '--scope', 'all')
     assert (root / 'INDEX.md').read_text(encoding='utf-8').count('[external]') == (2 if local else 0)

@@ -105,7 +105,7 @@ def test_doctor_warns_task_drift(tmp_path):
 
 def test_doctor_warns_phase_drift(tmp_path):
     planning = _synced_release(tmp_path)
-    _edit_index(planning, "## Current Phase\n\nP1", "## Current Phase\n\nP9")
+    _edit_index(planning, "## Current Phase\n\nPH1", "## Current Phase\n\nPH9")
     result = run_plan("doctor", cwd=tmp_path)
     assert result.returncode == 0
     assert "Current Phase" in result.stdout
@@ -135,7 +135,7 @@ def test_sync_repairs_all_projection_drift(tmp_path):
     planning = _synced_release(tmp_path)
     # Break every synchronized field at once.
     _edit_index(planning, "## Current Focus\n\nT-001", "## Current Focus\n\nT-999")
-    _edit_index(planning, "## Current Phase\n\nP1", "## Current Phase\n\nP9")
+    _edit_index(planning, "## Current Phase\n\nPH1", "## Current Phase\n\nPH9")
     _edit_index(
         planning,
         "## Next Action\n\nT-001 [single concrete next action]",

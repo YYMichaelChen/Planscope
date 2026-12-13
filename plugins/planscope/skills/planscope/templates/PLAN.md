@@ -16,14 +16,14 @@ in_progress
 ## Current
 
 Phase:
-P1
+PH1
 
 Task:
 T-001
 
 ## Phases
 
-### P1 [title]
+### PH1 [title]
 
 Status:
 in_progress
@@ -33,7 +33,7 @@ Tasks:
 - [ ] T-001 [task]
 - [ ] T-002 [task]
 
-### P2 [title]
+### PH2 [title]
 
 Status:
 pending

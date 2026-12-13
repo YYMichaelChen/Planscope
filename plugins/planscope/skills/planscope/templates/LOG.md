@@ -3,7 +3,7 @@
 ## Current State
 
 Phase:
-[Pn]
+[PHn]
 
 Task:
 [T-xxx]

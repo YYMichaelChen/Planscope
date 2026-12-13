@@ -20,7 +20,7 @@ def _edit_plan(planning, old, new):
 
 def test_sync_updates_index_state(tmp_path):
     planning = _open(tmp_path)
-    _edit_plan(planning, "Phase:\nP1", "Phase:\nP2")
+    _edit_plan(planning, "Phase:\nPH1", "Phase:\nPH2")
     _edit_plan(planning, "Task:\nT-001", "Task:\nT-099")
     _edit_plan(
         planning,
@@ -33,7 +33,7 @@ def test_sync_updates_index_state(tmp_path):
     assert result.returncode == 0, result.stderr
 
     index = (planning / "INDEX.md").read_text(encoding="utf-8")
-    assert "P2" in index
+    assert "PH2" in index
     assert "T-099" in index
     assert "do the thing" in index
     assert "waiting on API key" in index

@@ -125,8 +125,9 @@ full `KNOWLEDGE.md`, `suspended/`, or `archive/`.
 
 ## Working Discipline
 
-- **Stable IDs**: Phases `P1..Pn`, Tasks `T-001..`, Findings `F-001..`,
-  Decisions `D-001..`. Phase statuses must be `pending`, `in_progress`,
+- **Stable IDs**: Phases `PH1..PHn`, Tasks `T-001..`, Findings `F-001..`,
+  Decisions `D-001..`. Reserve `P0`, `P1`, etc. for optional priorities.
+  Phase statuses must be `pending`, `in_progress`,
   or `complete`.
 - **Update on meaningful progress only**: Update `PLAN.md` when task or
   phase state changes, then run `sync`. Update `KNOWLEDGE.md` only if

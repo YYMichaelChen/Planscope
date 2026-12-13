@@ -41,12 +41,12 @@ def test_brief_collapses_completed_phases_and_surfaces_recent_errors(tmp_path):
         "## Objective\n\nShip compact recovery.\n\n"
         "## Acceptance Criteria\n\n- Works.\n\n"
         "## Status\n\nin_progress\n\n"
-        "## Current\n\nPhase:\nP2\n\nTask:\nT-003\n\n"
+        "## Current\n\nPhase:\nPH2\n\nTask:\nT-003\n\n"
         "## Phases\n\n"
-        "### P1 Setup\n\nStatus:\ncomplete\n\nTasks:\n\n"
+        "### PH1 Setup\n\nStatus:\ncomplete\n\nTasks:\n\n"
         "- [x] T-001 hidden completed task\n"
         "- [x] T-002 another hidden task\n\n"
-        "### P2 Implementation\n\nStatus:\nin_progress\n\nTasks:\n\n"
+        "### PH2 Implementation\n\nStatus:\nin_progress\n\nTasks:\n\n"
         "- [ ] T-003 visible active task\n\n"
         "## Recent Errors\n\n"
         "- [attempt 1/3] ImportError on Windows -> use stdlib pathlib\n\n"
@@ -62,7 +62,7 @@ def test_brief_collapses_completed_phases_and_surfaces_recent_errors(tmp_path):
     assert res.returncode == 0, res.stderr
     out = res.stdout
     assert "Scope: release v0.5.0 (mode: full, status: in_progress)" in out
-    assert "Completed phases: P1" in out
+    assert "Completed phases: PH1" in out
     assert "T-003 visible active task" in out
     assert "T-001 hidden completed task" not in out
     assert "Recent Errors:" in out
@@ -80,9 +80,9 @@ def test_brief_respects_line_cap_with_many_tasks(tmp_path):
         "## Objective\n\nLarge phase stress test.\n\n"
         "## Acceptance Criteria\n\n- Bounded.\n\n"
         "## Status\n\nin_progress\n\n"
-        "## Current\n\nPhase:\nP1\n\nTask:\nT-001\n\n"
+        "## Current\n\nPhase:\nPH1\n\nTask:\nT-001\n\n"
         "## Phases\n\n"
-        f"### P1 Big\n\nStatus:\nin_progress\n\nTasks:\n\n{many_tasks}\n\n"
+        f"### PH1 Big\n\nStatus:\nin_progress\n\nTasks:\n\n{many_tasks}\n\n"
         "## Blockers\n\nNone.\n\n"
         "## Next Action\n\nT-001 start\n",
         encoding="utf-8",

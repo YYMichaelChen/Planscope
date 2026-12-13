@@ -36,7 +36,7 @@ def test_open_clears_stale_index_state(tmp_path):
     index.write_text(
         index.read_text(encoding="utf-8").replace(
             "Not selected.", "T-014 stale task from v0.9"
-        ).replace("Not started.", "P9 stale phase"),
+        ).replace("Not started.", "PH9 stale phase"),
         encoding="utf-8",
     )
 
@@ -55,7 +55,7 @@ def test_open_clears_stale_index_state(tmp_path):
     assert result.returncode == 0, result.stderr
     text = index.read_text(encoding="utf-8")
     assert "T-014" not in text
-    assert "P9" not in text
+    assert "PH9" not in text
     assert "Not selected." in text
     assert "Not started." in text
 
@@ -159,7 +159,7 @@ def test_close_clears_full_active_context(tmp_path):
     text = (planning / "INDEX.md").read_text(encoding="utf-8")
     assert "releases/v0.1" not in text
     assert "T-001" not in text
-    assert "P1" not in text.split("## Current Phase")[1].split("##")[0]
+    assert "PH1" not in text.split("## Current Phase")[1].split("##")[0]
     assert "none" in text
 
     doctor = run_plan("doctor", cwd=tmp_path)

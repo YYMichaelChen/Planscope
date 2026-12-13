@@ -44,7 +44,7 @@ def exercise(cli, project):
         '### P4 Verification, Plugin Sync & Dogfood Closeout\n\nStatus:\ncomplete',
         '### P4 Verification, Plugin Sync & Dogfood Closeout\n\nStatus:\nin_progress').replace(
         '- [x] T-011', '- [ ] T-011')
-    labels = ('Current: P1 / T-001', 'Review evidence', 'against the signed build',
+    labels = ('Current: PH1 / T-001', 'Review evidence', 'against the signed build',
               'Review pending', 'Missing receipt', 'Use synthetic roots only')
     cases = {
         'fresh': (history, ('Current: P4 / T-011', 'Dogfood', 'run mechanical', 'Blockers: None.', 'Use synthetic roots only')),

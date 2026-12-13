@@ -7,7 +7,7 @@ def _oversized_log(tmp_path, marker):
     planning = init_project(tmp_path)
     run_plan("open", "v0.1", cwd=tmp_path)
     log = planning / "releases" / "v0.1" / "LOG.md"
-    header = "# Work Log\n\n## Current State\n\nPhase:\nP1\n\nTask:\nT-001\n\nNext:\nnothing\n\nBlockers:\nNone.\n"
+    header = "# Work Log\n\n## Current State\n\nPhase:\nPH1\n\nTask:\nT-001\n\nNext:\nnothing\n\nBlockers:\nNone.\n"
     activity = "\n## Recent Activity\n\n" + "\n".join(
         f"{marker} entry {i}" for i in range(300)
     )

@@ -9,7 +9,7 @@ Scope:
 task | release | project
 
 Related:
-[T-xxx / Pn / D-xxx]
+[T-xxx / PHn / D-xxx]
 
 Finding:
 
