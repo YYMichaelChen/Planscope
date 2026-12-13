@@ -114,6 +114,27 @@ filename detection, pointer validation, and LOG rotation. Then:
   semantic close.
 - Use `--force` on `plan.py close` for exceptional recovery only.
 
+### Interruptions and parallel work
+
+For a sequential interruption, record a concrete Next Action for the open
+current task in the one in-progress phase, then `sync` and `suspend`.
+`open --task hotfix-login`, verify and close that task normally, then
+`status --suspended`, `resume v2.0` (use the listed name), `brief --git`.
+Suspended scope files remain intact under `suspended/<scope>/`; names are
+reserved until resumed. `doctor` checks them explicitly. Neither `brief`
+nor `query --scope all` loads their contents.
+
+Pause does not stash, commit, change branches or protect uncommitted edits.
+For parallel code changes use separate user-selected Git worktrees, each
+with its own planning root and one writer. Check `brief --git` in each;
+tracked planning files may start from the same commit. Never share a PLAN.
+
+If interrupted mid-move, stop writers and back up both locations. The
+unchanged INDEX identifies the pre-move location: if it still names the
+scope, restore `suspended/<scope>` to `releases/<scope>`; if idle after a
+failed resume, reverse that move. Never overwrite an existing directory.
+Run `doctor` before retrying; use `sync` only for stale projected fields.
+
 ## 7. Hook Policy
 
 Planscope core ships **zero hooks** across all four supported tools

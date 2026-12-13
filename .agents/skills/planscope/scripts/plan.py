@@ -8,7 +8,9 @@ Commands:
     init [--local]           Create .planning/ (full or local-only mode)
     brief [--git]            Print a compact bounded working-context packet
     query <term>             Search KNOWLEDGE / PROJECT sections without full reads
-    status                   Show active scope, current work, file budgets
+    status [--suspended]     Show active work or list suspended scope names
+    suspend                  Pause the current scope without closing it
+    resume <scope>           Restore a suspended scope while idle
     open <version|--task S>  Start a release (vX.Y.Z) or task scope (--task slug)
     sync                     Project PLAN state into INDEX (mechanical)
     compact                  Mechanical hygiene: budgets, illegal files, LOG rotation
@@ -66,7 +68,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_query.set_defaults(func=commands.cmd_query)
 
     p_status = sub.add_parser("status", help="show current planning status")
+    p_status.add_argument("--suspended", action="store_true", help="list paused scope names only")
     p_status.set_defaults(func=commands.cmd_status)
+
+    sub.add_parser("suspend", help="pause active work").set_defaults(func=commands.cmd_suspend)
+    p_resume = sub.add_parser("resume", help="restore suspended work while idle")
+    p_resume.add_argument("scope", help="release version or task slug")
+    p_resume.set_defaults(func=commands.cmd_resume)
 
     p_open = sub.add_parser("open", help="open a new release or task scope")
     p_open.add_argument("version", nargs="?", help="release version, e.g. v0.8 or v1.1.0")
@@ -107,7 +115,7 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except PlanError as exc:
+    except (PlanError, OSError, UnicodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

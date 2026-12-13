@@ -68,6 +68,26 @@ def test_query_order_and_continuation(tmp_path, scope):
     assert ids == list(range(12))
 
 
+def test_visible_late_match_and_punctuated_id(tmp_path, scope):
+    path = scope / 'KNOWLEDGE.md'
+    path.write_text('## F-0100\nother\n## F-010: Detail\n' + '文' * 2000 + 'late marker', encoding='utf-8')
+    assert 'F-010: Detail' in run_plan('query', 'f-010', '--limit', '1', cwd=tmp_path).stdout
+    out = run_plan('query', 'LATE MARKER', cwd=tmp_path).stdout
+    assert '## F-010: Detail' in out and 'late marker' in out and '...' in out
+
+
+def test_wrapped_action_and_blocker_drift(tmp_path, scope):
+    path = scope / 'PLAN.md'
+    text = path.read_text(encoding='utf-8').replace('[single concrete action]', 'check\nthe receipt')
+    text = text.replace('## Blockers\n\nNone.', '## Blockers\n\n- build\n- review')
+    path.write_text(text, encoding='utf-8')
+    assert run_plan('sync', cwd=tmp_path).returncode == 0
+    out = run_plan('brief', cwd=tmp_path).stdout
+    assert 'check the receipt' in out and '- build - review' in out and 'WARN' not in out
+    path.write_text(text.replace('- review', '- approval'), encoding='utf-8')
+    assert 'INDEX is stale' in run_plan('brief', cwd=tmp_path).stdout
+
+
 def test_read_only_health(tmp_path, scope):
     path = scope / 'PLAN.md'
     path.write_text(path.read_text().replace('T-001 [task]', 'T-002 mismatch').replace('T-001 [single concrete action]', ''), encoding='utf-8')

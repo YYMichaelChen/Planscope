@@ -35,7 +35,7 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
-from . import core
+from . import core, scopes
 from .budget import OutputBudget, clip
 from .core import (
     ALLOWED_FILENAMES,
@@ -123,10 +123,17 @@ def cmd_init(args) -> int:
 
 def cmd_status(args) -> int:
     planning = core.require_planning_root(Path.cwd())
+    if args.suspended:
+        paused = scopes.directories(planning / 'suspended')
+        print('Suspended scopes:' if paused else 'No suspended scopes.')
+        for entry in paused:
+            print(f'  {entry.name}')
+        return 0
     index_path = planning / "INDEX.md"
 
     if index_path.is_file():
         index = core.parse_index(index_path)
+        _active_path(index)
         active = index.active_release or "none"
         if active != "none" and not core.is_release_version(active):
             print(f"Active task: {active}")
@@ -321,6 +328,9 @@ def cmd_brief(args) -> int:
         else:
             yield f"Scope: none (mode: {mode})"
             yield "Next Action: " + clip(index.next_action or "(none recorded)", 500)
+            paused = planning / 'suspended'
+            if paused.is_dir() and not scopes.linked(paused) and any(paused.iterdir()):
+                yield 'Paused work available. Run: plan.py status --suspended'
             yield from _constraints(index)
         if args.git:
             for line in _git_brief_lines(planning.parent):
@@ -339,12 +349,26 @@ def cmd_brief(args) -> int:
 
 def _rank(block, term):
     heading = block.split("\n", 1)[0].lstrip("# ").lower()
-    if heading.split()[:1] == [term]:
+    if heading.startswith(term) and (len(heading) == len(term) or heading[len(term)] in ' \t:：.,;)'):
         return 0
     title = re.search(r"^Title:\s*(.+)$", block, re.MULTILINE | re.IGNORECASE)
     if term in heading or (title and term in title[1].lower()):
         return 1
     return 2
+
+
+def _excerpt(block, needle):
+    """Keep the heading and the first match when it falls beyond the prefix."""
+    prefix = clip(block, 1200)
+    if len(block) <= 1200 or needle in prefix.lower():
+        return prefix
+    heading = clip(block.partition('\n')[0], 150)
+    match = re.search(re.escape(needle), block, re.IGNORECASE)
+    if not match:
+        return prefix
+    start = max(len(heading), match.start() - 100)
+    lead = heading + '\n... '
+    return lead + clip(block[start:], 1200 - len(lead))
 
 
 def cmd_query(args) -> int:
@@ -401,7 +425,7 @@ def cmd_query(args) -> int:
     budget = OutputBudget(QUERY_MAX_CHARS - 320)
     end = args.offset
     for source, block in matches[end:end + args.limit]:
-        if not budget.add(f"--- {source} ---\n{clip(block, 1200)}"):
+        if not budget.add(f"--- {source} ---\n{_excerpt(block, needle)}"):
             break
         end += 1
     count = len(matches)
@@ -513,15 +537,14 @@ def cmd_open(args) -> int:
     planning = core.require_planning_root(Path.cwd())
     releases_dir = planning / "releases"
 
-    # T-103: exactly zero or one active scope. Refuse to open a second.
-    existing = sorted(
-        d.name for d in releases_dir.iterdir() if d.is_dir()
-    ) if releases_dir.is_dir() else []
+    existing = scopes.current(planning)
     if existing:
         raise PlanError(
-            f"Active release {existing[0]} already exists. "
-            f"Close it before opening {scope_name}."
+            f"Active release {existing} already exists. "
+            f"Close it before opening {scope_name}, or use plan.py suspend."
         )
+    if any(d.name == scope_name for d in scopes.directories(planning / 'suspended')):
+        raise PlanError(f'{scope_name} is suspended. Use plan.py resume {scope_name}.')
 
     if is_task:
         activate_task(planning, scope_name)
@@ -556,12 +579,18 @@ def cmd_sync(args) -> int:
     if not index or not index.active_release or index.active_release == "none":
         raise PlanError("No active release. Open one with `plan.py open vX.Y` first.")
 
-    plan_path = planning / index.release_path / "PLAN.md"
+    plan_path = planning / _active_path(index) / "PLAN.md"
     if not plan_path.is_file():
         raise PlanError(f"Active PLAN.md missing at {plan_path}.")
     plan = core.parse_plan(plan_path)
+    core.write_text(index_path, _project_plan(core.read_text(index_path), plan))
 
-    text = core.read_text(index_path)
+    print(f"Synchronized INDEX.md from {index.release_path}/PLAN.md.")
+    print(f"  Phase: {plan.current_phase or '?'}   Task: {plan.current_task or '?'}")
+    return 0
+
+
+def _project_plan(text, plan):
     text = _replace_index_section(
         text, "Current Focus", plan.current_task or "Not selected."
     )
@@ -574,11 +603,56 @@ def cmd_sync(args) -> int:
     text = _replace_index_section(
         text, "Current Blockers", plan.blockers or "None."
     )
-    core.write_text(index_path, text)
+    return text
 
-    print(f"Synchronized INDEX.md from {index.release_path}/PLAN.md.")
-    print(f"  Phase: {plan.current_phase or '?'}   Task: {plan.current_task or '?'}")
+
+def _transition_index(planning, name='', plan=None):
+    text = core.read_text(planning / 'INDEX.md')
+    path = f'releases/{name}' if name else '[none]'
+    text = _replace_index_section(text, 'Active Release', f"{name or 'none'}\n\nPath:\n\n{path}")
+    for label, file in scopes.CONTEXT_LINKS:
+        ref = f'{path}/{file}.md' if name else '[none]'
+        text = re.sub(rf'^{label}:\s*\S+', f'{label}:\n{ref}', text, count=1, flags=re.MULTILINE)
+    if plan:
+        text = _project_plan(text, plan)
+    else:
+        for field in ('Current Focus', 'Current Phase', 'Current Blockers'):
+            text = _replace_index_section(text, field, 'None.')
+        text = _replace_index_section(text, 'Next Action', 'Resume a suspended scope or open new work.')
+    scopes.check_pointers(text, name)
+    return text
+
+
+def cmd_suspend(args) -> int:
+    planning = core.require_planning_root(Path.cwd())
+    name = scopes.current(planning)
+    if not name:
+        raise PlanError('No active scope to suspend.')
+    source = planning / 'releases' / name
+    scopes.resumable(source)
+    scopes.directories(planning / 'suspended')
+    scopes.move(source, planning / 'suspended' / name, _transition_index(planning))
+    print(f'Suspended {name}. Resume with: plan.py resume {name}')
     return 0
+
+
+def cmd_resume(args) -> int:
+    name, _ = core.validate_scope_name(args.scope)
+    planning = core.require_planning_root(Path.cwd())
+    if scopes.current(planning):
+        raise PlanError('Close or suspend the active scope before resuming another.')
+    source = planning / 'suspended' / name
+    if source not in scopes.directories(source.parent):
+        raise PlanError(f'No suspended scope {name}. Run: plan.py status --suspended')
+    plan = scopes.resumable(source)
+    scopes.move(source, planning / 'releases' / name, _transition_index(planning, name, plan))
+    print(f'Resumed {name}. Run: plan.py brief --git')
+    return 0
+
+
+def _working_documents(planning):
+    yield from sorted(planning.glob('*.md'))
+    yield from sorted(planning.glob('releases/*/*.md'))
 
 
 def cmd_compact(args) -> int:
@@ -586,9 +660,7 @@ def cmd_compact(args) -> int:
     problems = 0
 
     print("== Budget check ==")
-    for path in sorted(planning.rglob("*.md")):
-        if "archive" in path.relative_to(planning).parts:
-            continue
+    for path in _working_documents(planning):
         lines = core.count_lines(path)
         state = core.budget_state(path.name, lines)
         if state != "OK":
@@ -814,10 +886,13 @@ def cmd_doctor(args) -> int:
                 fail(f"{name} missing")
 
     for name in ("releases", "archive"):
-        if (planning / name).is_dir():
+        directory = planning / name
+        if directory.is_dir():
             ok(f"{name}/ exists")
-        else:
-            fail(f"{name}/ missing")
+        elif directory.exists():
+            fail(f"{name}/ is not a directory")
+        # A clean Git checkout omits empty directories. Missing active
+        # targets are still diagnosed by the INDEX checks below.
 
     releases_dir = planning / "releases"
     release_dirs = (
@@ -830,6 +905,24 @@ def cmd_doctor(args) -> int:
         fail(f"multiple active release directories: {', '.join(d.name for d in release_dirs)}")
     elif len(release_dirs) == 1:
         ok(f"single active release directory: {release_dirs[0].name}")
+
+    try:
+        paused = scopes.directories(planning / 'suspended')
+    except PlanError as exc:
+        fail(str(exc))
+        paused = []
+    for entry in paused:
+        if (releases_dir / entry.name).exists():
+            fail(f'{entry.name} exists in both releases/ and suspended/')
+        try:
+            scopes.resumable(entry)
+        except (PlanError, UnicodeError, OSError) as exc:
+            fail(f'suspended/{entry.name}: {exc}')
+    if index is not None:
+        try:
+            scopes.check_pointers(core.read_text(index_path), release_dirs[0].name if release_dirs else '')
+        except PlanError as exc:
+            fail(str(exc))
 
     plan = None
     if release_dirs:
@@ -844,9 +937,7 @@ def cmd_doctor(args) -> int:
         plan_path = active / "PLAN.md"
         if plan_path.is_file():
             text = core.read_text(plan_path)
-            required = ["Objective", "Acceptance Criteria", "Status", "Current",
-                        "Phases", "Blockers", "Next Action"]
-            missing = [s for s in required if core.section_body(text, s) is None]
+            missing = [s for s in scopes.REQUIRED_SECTIONS if core.section_body(text, s) is None]
             if missing:
                 fail(f"PLAN.md missing sections: {', '.join(missing)}")
             else:
@@ -931,9 +1022,7 @@ def cmd_doctor(args) -> int:
     else:
         ok("no illegal planning filenames")
 
-    for path in sorted(planning.rglob("*.md")):
-        if "archive" in path.relative_to(planning).parts:
-            continue
+    for path in _working_documents(planning):
         if path.name not in BUDGETS:
             continue
         lines = core.count_lines(path)

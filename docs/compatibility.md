@@ -85,6 +85,24 @@ Every tool ignores unknown fields, so one superset frontmatter serves all four.
    upfront token load remains small across all four tools; deep lifecycle
    walkthroughs live in `references/lifecycle.md`.
 
+## v1.5.0 verification scope
+
+`tests/test_installed_recovery.py` starts with fresh project copies and
+executes the helper from both discovery paths through local initialization,
+interruption, recovery and task close. This verifies the installed files,
+not host discovery or model behavior. Claude Code, Codex CLI, opencode and
+Kimi Code were unavailable on the release runner; no current host versions,
+implicit triggers, token usage or end-to-end compliance were measured.
+
+To compare hosts, pin the host, model, prompt and project snapshot. Start a
+fresh session and repeat after compaction, hotfix return and repeated failures;
+include a one-line typo (no planning writes) and normal close. Score the first
+useful action against labelled task, next action, blockers and constraints.
+Record elapsed time, tool calls, duplicate exploration, planning writes and
+required sync/close compliance. Report input-token median, p95, sample count
+and cache policy from host usage separately from CLI output size. Compare
+explicit recovery against boundary injection only on paired, isolated runs.
+
 ## Hook policy
 
 Planscope core intentionally ships **zero hooks** across all four tools

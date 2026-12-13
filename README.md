@@ -130,8 +130,9 @@ and blockers within 65 lines and 4000 characters. Warnings suggest repairs;
 `brief`, `query`, `status` and `doctor` never edit planning files.
 
 `query` ranks exact IDs above titles and body matches. Use `--scope all`
-for active and project knowledge, never historical archives. Default: up to
-5 hits, 1200 characters per section, 6000 total. `...` marks clipped text;
+for active and project knowledge, never suspended scopes or archives. Default: up to
+5 hits, 1200 characters per section, 6000 total. For late matches the
+excerpt keeps the heading and jumps to the hit. `...` marks clipped text;
 inspect the named source for details. Repeat with the suggested `--offset`
 to see further hits, or reduce page size with `--limit`.
 
@@ -151,6 +152,27 @@ python .agents/skills/planscope/scripts/plan.py close v0.1              # archiv
 python .agents/skills/planscope/scripts/plan.py close fix-ipc --discard # clean local task removal
 python .agents/skills/planscope/scripts/plan.py doctor                  # validate invariants
 ```
+
+### Interrupt a release for a hotfix
+
+Leave a concrete Next Action in the current PLAN and run `sync`. For
+example, while working on `v2.0` (here `plan.py` denotes the helper above):
+
+```bash
+python plan.py suspend
+python plan.py open --task hotfix-login
+# Complete and verify the task, then finish its PLAN closeout checklist.
+python plan.py close hotfix-login
+python plan.py status --suspended
+python plan.py resume v2.0
+python plan.py brief --git
+```
+
+Suspending moves the entire planning scope, **not uncommitted code**.
+Only one writer should use a planning root. For parallel changes, choose
+separate Git worktrees and keep `.planning/` independent in each. Planscope
+never stashes, commits or switches branches. See the [lifecycle reference](.agents/skills/planscope/references/lifecycle.md#interruptions-and-parallel-work)
+for recovery after an interrupted move.
 
 ## Develop
 

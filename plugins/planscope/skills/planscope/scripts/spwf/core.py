@@ -161,6 +161,12 @@ def first_value(body: str) -> str:
     return ""
 
 
+def _working_value(text: str, heading: str) -> str:
+    """Keep wrapped actions and all blocker bullets in a single projected line."""
+    body = section_body(text, heading) or ''
+    return ' '.join(line.strip() for line in body.splitlines() if first_value(line))
+
+
 def _parse_context_map_refs(text: str) -> tuple[str, str]:
     """Extract Project: and Roadmap: targets from INDEX Context Map."""
     cmap = section_body(text, "Context Map") or ""
@@ -243,8 +249,8 @@ def parse_index(index_path: Path) -> IndexInfo:
         release_path=release_path,
         current_focus=value_of("Current Focus"),
         current_phase=value_of("Current Phase"),
-        next_action=value_of("Next Action"),
-        blockers=value_of("Current Blockers"),
+        next_action=_working_value(text, "Next Action"),
+        blockers=_working_value(text, "Current Blockers"),
         project_ref=project_ref,
         roadmap_ref=roadmap_ref,
         constraints=_parse_constraints(text),
@@ -383,8 +389,8 @@ def parse_plan(plan_path: Path) -> PlanInfo:
         status=value_of("Status"),
         current_phase=phase,
         current_task=task,
-        next_action=value_of("Next Action"),
-        blockers=value_of("Blockers"),
+        next_action=_working_value(text, "Next Action"),
+        blockers=_working_value(text, "Blockers"),
         phases=phases,
         closeout=closeout,
         objective=objective,
@@ -440,7 +446,7 @@ def illegal_planning_files(planning_root: Path) -> list:
     illegal = []
     for child in sorted(planning_root.iterdir()):
         if child.is_dir():
-            if child.name not in ("releases", "archive"):
+            if child.name not in ("releases", "suspended", "archive"):
                 illegal.append(child.relative_to(planning_root).as_posix() + "/")
         elif child.name not in ALLOWED_FILENAMES:
             illegal.append(child.relative_to(planning_root).as_posix())

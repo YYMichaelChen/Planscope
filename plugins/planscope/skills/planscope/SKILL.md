@@ -31,9 +31,11 @@ history into active context.
    only for durable work. Prefer `init --local` for an established project
    documentation system, not merely because AGENTS.md exists. Confirm Git
    ignores local state; report missing exclusions without changing Git config.
-3. Continue a related active scope. Do not mix unrelated work into it or
-   close it prematurely. If idle, `open --task <slug>` for multi-step work;
-   use a release only for a specified version, never invent one.
+3. Continue related active work. For an independent interruption, set a
+   concrete Next Action, `sync`, then `suspend`. When returning while idle,
+   use `status --suspended` and `resume <scope>` before `brief --git`.
+   Otherwise `open --task <slug>` for multi-step work; use a release only
+   for a specified version, never invent one.
 
 ## Planning Root & Modes
 
@@ -70,8 +72,9 @@ Two initialization modes exist:
    once an authoritative home exists.
 3. **Single Active Scope**: At most one active release (`vX.Y(.Z)`) OR
    one active task (`--task <slug>`) may exist under `releases/`. Close
-   it before opening another. Never hand-edit `INDEX.md` scope pointers
-   to bypass `open`.
+   or suspend it before opening another. Never hand-edit scope pointers.
+   `suspended/` isolates planning only, not code. Use one writer per root;
+   for concurrent edits ask the user to choose separate Git worktrees.
 4. **PLAN Authority**: `PLAN.md` is canonical for current phase, task,
    blockers, and next action. Run `sync` after editing `PLAN.md` current
    state rather than hand-editing `INDEX.md`.
@@ -94,7 +97,8 @@ python <directory containing this SKILL.md>/scripts/plan.py <command>
 | `init [--local]` | Create `.planning/` (full or local-only mode) |
 | `brief [--git]` | Current task first; at most 65 lines and 4000 characters |
 | `query <term> [--scope active\|project\|all] [--limit N] [--offset N]` | ID, title, then body; default 5 hits, 6000 characters total; follow printed offset only as needed |
-| `status` | Show active scope, phase/task, and line budgets |
+| `status [--suspended]` | Show active work and budgets, or list paused names only |
+| `suspend` / `resume <scope>` | Move the whole scope out of / back into active work without closing |
 | `open <vX.Y[.Z]>` / `open --task <slug>` | Start one release or lightweight task scope |
 | `sync` | Project `PLAN.md` current state into `INDEX.md` |
 | `compact` | Report budgets, illegal files, broken pointers; rotate oversized `LOG.md` |
@@ -117,7 +121,7 @@ default.
 | **Session Recovery** | after `/clear`, compaction, or new session | Run `plan.py brief --git`. Use `query` for specific findings and read recent `LOG.md` only if continuity requires it. |
 
 Do not automatically expand recovery into `PROJECT.md`, `ROADMAP.md`,
-full `KNOWLEDGE.md`, or `archive/`.
+full `KNOWLEDGE.md`, `suspended/`, or `archive/`.
 
 ## Working Discipline
 

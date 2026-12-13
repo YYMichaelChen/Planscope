@@ -49,10 +49,16 @@ zero-hook core policy. (Complete.)
 Bounded recovery and ranked, paginated query, read-only drift warnings,
 local Git advice and progress-based retry guidance. (Complete.)
 
+## v1.5.0 — Interruptible workflow and recovery
+
+Includes the planned v1.4.0 scope in one release: suspend/resume,
+interruption diagnostics, isolated worktree guidance, multiline recovery
+and ranked match excerpts. See docs/design.md for the CLI replay and
+comparison with v1.3.0. No separate v1.4.0 tag. (Complete.)
+
 ## Later
 
-Evaluate after v1.2.0 daily use (especially in `TrainingFeedback` and
-other `AGENTS.md`-governed repos): whether optional, opt-in, pure-Python,
-non-blocking boundary hooks (`SessionStart` / `PreCompact` calling
-`plan brief` only — never `PreToolUse` or blocking `Stop`) add net value;
-fresh-install verification in Codex CLI, opencode and Kimi Code.
+Measure live host discovery, compliance and token cost with matched real
+sessions as described in docs/compatibility.md. Keep explicit recovery
+and text output unless paired evidence or a concrete consumer justifies
+an opt-in alternative.
