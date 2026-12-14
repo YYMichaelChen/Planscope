@@ -83,6 +83,12 @@ Two initialization modes exist:
    external excerpts into `INDEX.md` or `PLAN.md` (which feed `brief`).
    Store only concise, source-attributed summaries or URLs in
    `KNOWLEDGE.md`.
+6. **GitHub Persistence**: After completing and verifying each requested
+   update, commit all and only that update's changes, then push the current
+   branch to its GitHub upstream before reporting completion. Never include
+   unrelated or pre-existing user changes. If no upstream exists, publish to
+   `origin` with upstream tracking. Never force-push. If commit or push fails,
+   report the exact error and do not claim the update is remotely saved.
 
 ## Helper CLI
 
