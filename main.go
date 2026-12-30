@@ -13,7 +13,7 @@ import (
 //go:embed .agents/skills/planscope/templates/*.md
 var templates embed.FS
 
-const version = "2.0.0-dev.1"
+const version = "2.0.0-dev.2"
 const indexPath = ".planning/INDEX.md"
 
 func fail(format string, args ...any) { panic(fmt.Errorf(format, args...)) }
@@ -39,6 +39,13 @@ func read(path string) string {
 	must(err)
 	return strings.ReplaceAll(strings.TrimPrefix(string(b), "\ufeff"), "\r\n", "\n")
 }
+func preserveMode(path, temp string) {
+	if st, e := os.Stat(path); e == nil {
+		must(os.Chmod(temp, st.Mode().Perm()))
+	} else if !os.IsNotExist(e) {
+		must(e)
+	}
+}
 func write(path, text string) {
 	dir := filepath.Dir(path)
 	must(os.MkdirAll(dir, 0755))
@@ -49,6 +56,7 @@ func write(path, text string) {
 	_, err = f.WriteString(text)
 	must(err)
 	must(f.Close())
+	preserveMode(path, f.Name())
 	must(os.Rename(f.Name(), path))
 }
 func template(name string) string {

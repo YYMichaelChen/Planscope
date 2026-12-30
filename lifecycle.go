@@ -528,10 +528,7 @@ func lcOpen(args []string) {
 	if o.task == "" && o.version == "" {
 		fail("Provide a release version (e.g. v0.8) or `--task <slug>`.")
 	}
-	if o.batch {
-		lcOpenBatch(o)
-		return
-	}
+
 	lcDoOpen(o)
 }
 
@@ -552,20 +549,27 @@ func lcDoOpen(o lcOpenOpts) {
 			fail("%s is suspended. Use planscope resume %s.", name, name)
 		}
 	}
-	dir := filepath.Join(lcPlanning, "releases", name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		fail("%v", err)
-	}
+	planText := strings.ReplaceAll(template("PLAN.md"), "[version]", name)
 	if o.task != "" {
-		write(filepath.Join(dir, "PLAN.md"), lcTaskPlan(name))
-	} else {
-		write(filepath.Join(dir, "PLAN.md"), strings.ReplaceAll(template("PLAN.md"), "[version]", name))
+		planText = lcTaskPlan(name)
 	}
+	if o.batch {
+		raw, err := io.ReadAll(os.Stdin)
+		must(err)
+		objective, criteria, phases := lcParseBatch(string(raw))
+		planText = lcRenderBatchPlan(planText, o.task != "", objective, criteria, phases)
+	}
+	plan := lcParsePlan(planText)
+	idx := lcTransitionIndex(read(indexPath), name, &plan)
+	stage, err := os.MkdirTemp(lcPlanning, ".open-*")
+	must(err)
+	defer os.RemoveAll(stage)
+	write(filepath.Join(stage, "PLAN.md"), planText)
 	for _, fn := range []string{"KNOWLEDGE.md", "LOG.md"} {
-		write(filepath.Join(dir, fn), strings.ReplaceAll(template(fn), "[version]", name))
+		write(filepath.Join(stage, fn), strings.ReplaceAll(template(fn), "[version]", name))
 	}
-	plan := lcParsePlan(read(filepath.Join(dir, "PLAN.md")))
-	write(indexPath, lcTransitionIndex(read(indexPath), name, &plan))
+	dir := scopeDir(name)
+	must(lcMoveScope(stage, dir, idx))
 	if o.task != "" {
 		fmt.Printf("Opened task %s at %s\n", name, dir)
 		fmt.Println("INDEX.md active working set synchronized.")
@@ -602,6 +606,9 @@ func lcParseBatch(raw string) (string, []string, []lcBatchPhase) {
 	var data any
 	if err := dec.Decode(&data); err != nil {
 		fail("Invalid JSON on stdin: %v.", err)
+	}
+	if dec.Decode(new(any)) != io.EOF {
+		fail("Trailing input after JSON object")
 	}
 	obj, ok := data.(map[string]any)
 	if !ok {
@@ -684,25 +691,6 @@ func lcRenderBatchPlan(templateText string, isTask bool, objective string, crite
 		closeout = strings.Join(items, "\n")
 	}
 	return body + "## Closeout\n\n" + closeout + "\n"
-}
-
-func lcOpenBatch(o lcOpenOpts) {
-	raw, err := io.ReadAll(os.Stdin)
-	if err != nil {
-		fail("%v", err)
-	}
-	objective, criteria, phases := lcParseBatch(string(raw))
-	lcDoOpen(o)
-	name := o.version
-	if o.task != "" {
-		name = o.task
-	}
-	planPath := filepath.Join(lcPlanning, "releases", name, "PLAN.md")
-	write(planPath, lcRenderBatchPlan(read(planPath), o.task != "", objective, criteria, phases))
-	p := lcParsePlan(read(planPath))
-	idxPath := filepath.Join(lcPlanning, "INDEX.md")
-	write(idxPath, lcTransitionIndex(read(idxPath), name, &p))
-	fmt.Printf("Populated PLAN.md with %d phases.\n", len(phases))
 }
 
 // ---- Resumable checks and atomic moves ----
@@ -806,6 +794,7 @@ func moveWith(source, target, indexText string, stage func(string, []byte, os.Fi
 	staged := tmp.Name()
 	tmp.Close()
 	defer os.Remove(staged)
+	preserveMode(idxPath, staged)
 	if err := stage(staged, []byte(indexText), 0o644); err != nil {
 		return err
 	}

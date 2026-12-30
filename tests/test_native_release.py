@@ -17,3 +17,13 @@ def test_recovery_after_final_task(tmp_path):
     cli('resume','demo')
     assert 'Closeout' in cli('brief')
     assert run_plan('close','demo',cwd=tmp_path).returncode!=0
+
+
+def test_failed_open_leaves_no_active_directory(tmp_path):
+    root = init_project(tmp_path)
+    index = root / 'INDEX.md'
+    index.write_text(index.read_text().replace('## Current Phase','## Missing'))
+    before = index.read_bytes()
+    assert run_plan('open','v2.0',cwd=tmp_path).returncode != 0
+    assert not list((root/'releases').iterdir())
+    assert index.read_bytes() == before
