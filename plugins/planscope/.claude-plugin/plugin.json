@@ -1,6 +1,6 @@
 {
   "name": "planscope",
-  "version": "2.0.0-dev.4",
+  "version": "2.0.0",
   "description": "Scoped file-based planning for long-running software projects.",
   "author": {
     "name": "YYMichaelChen"

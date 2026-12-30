@@ -56,6 +56,11 @@ interruption diagnostics, isolated worktree guidance, multiline recovery
 and ranked match excerpts. See docs/design.md for the CLI replay and
 comparison with v1.3.0. No separate v1.4.0 tag. (Complete.)
 
+## v2.0.0 — Native offline workflow
+
+Go runtime, native install, six targets, staged updates and scope creation,
+batch progress, recovery checkpoints and bounded JSON. See README for migration.
+
 ## Later
 
 Measure live host discovery, compliance and token cost with matched real

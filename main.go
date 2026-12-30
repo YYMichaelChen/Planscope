@@ -13,7 +13,7 @@ import (
 //go:embed .agents/skills/planscope/templates/*.md
 var templates embed.FS
 
-const version = "2.0.0-dev.4"
+const version = "2.0.0"
 const indexPath = ".planning/INDEX.md"
 
 func fail(format string, args ...any) { panic(fmt.Errorf(format, args...)) }

@@ -19,6 +19,10 @@ compatibility matrix. Release-specific development plans and
 specifications live in the untracked local `dev/` directory
 (`dev/v<version>-<topic>.md`).
 
+## Planscope 2.0.0
+
+[Download the universal Skill](https://github.com/YYMichaelChen/Planscope/releases/download/v2.0.0/Planscope-2.0.0.zip). Verify against SHA256SUMS on the release page and extract the entire planscope folder into your host's skills directory. Replace old Python CLI invocations with the commands below. Do not remove project .planning files. Restart the host after updating.
+
 ## Portable entry and recovery
 
 Copy the entire [.agents/skills/planscope](.agents/skills/planscope) folder.
