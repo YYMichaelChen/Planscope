@@ -18,10 +18,9 @@ allowed-tools: Read Write Edit Bash Glob Grep
 
 Skip micro edits. For durable work, run from the target project root.
 Resolve scripts relative to this skill, not the current directory.
-Use scripts/planscope.ps1 on Windows or sh scripts/planscope on Unix.
-Direct Python users can run python scripts/plan.py. Set PLANSCOPE_PYTHON
-for an explicit interpreter. Only with permission, Windows x64 users without
-Python can run scripts/planscope.ps1 setup once to cache a pinned runtime.
+Windows x64: scripts/planscope.exe. Windows ARM64: scripts/planscope-arm64.exe.
+Linux and macOS (x64 or ARM64): sh scripts/planscope. Bundled native Go
+binaries run offline without language runtimes. Do not run setup.
 
 ## Start
 

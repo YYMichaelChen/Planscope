@@ -5,19 +5,19 @@ import sys
 
 import pytest
 
-from conftest import REPO_ROOT
+from conftest import CLI, native
 
 
 @pytest.mark.parametrize('surface', ['.claude', '.agents', '.omp'])
 def test_fresh_local_install_interruption_and_close(tmp_path, surface):
     def run(script, *args):
-        result = subprocess.run([sys.executable, str(script), *args], cwd=tmp_path,
+        result = subprocess.run([*native(script), *args], cwd=tmp_path,
                                 capture_output=True, encoding='utf-8', errors='replace')
         assert result.returncode == 0, result.stderr
         return result.stdout
 
-    run(REPO_ROOT / 'install.py', '--project', str(tmp_path))
-    installed = tmp_path / surface / 'skills/planscope/scripts/plan.py'
+    run(CLI, 'install', '--project', str(tmp_path))
+    installed = tmp_path / surface / 'skills/planscope/scripts' / CLI.name
     run(installed, 'init', '--local')
     run(installed, 'open', '--task', 'installed-task')
     plan = tmp_path / '.planning/releases/installed-task/PLAN.md'

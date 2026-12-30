@@ -2,16 +2,16 @@
 
 On-demand reference for detailed file responsibilities, semantic closeout,
 compaction, and local-mode governance. Do not load this file on routine
-tasks — `SKILL.md` plus `plan.py brief` is sufficient for normal work.
+tasks — `SKILL.md` plus `planscope brief` is sufficient for normal work.
 
 ## 1. Full Mode vs. Local Mode
 
 | Mode | Init command | Top-level files | Best for |
 |---|---|---|---|
-| **Full** | `plan.py init` | `INDEX.md`, `PROJECT.md`, `ROADMAP.md` | Repositories where `.planning/` is tracked and holds cross-release routing (`PROJECT.md`) and direction (`ROADMAP.md`). |
-| **Local** | `plan.py init --local` | `INDEX.md` only (`Project: [external]`, `Roadmap: [external]`) | Repositories already governed by `AGENTS.md` + tracked `docs/` where `.planning/` is gitignored and used strictly as ephemeral execution memory. |
+| **Full** | `planscope init` | `INDEX.md`, `PROJECT.md`, `ROADMAP.md` | Repositories where `.planning/` is tracked and holds cross-release routing (`PROJECT.md`) and direction (`ROADMAP.md`). |
+| **Local** | `planscope init --local` | `INDEX.md` only (`Project: [external]`, `Roadmap: [external]`) | Repositories already governed by `AGENTS.md` + tracked `docs/` where `.planning/` is gitignored and used strictly as ephemeral execution memory. |
 
-In local mode, `plan.py doctor` validates `INDEX.md` and the active scope
+In local mode, `planscope doctor` validates `INDEX.md` and the active scope
 without requiring `PROJECT.md` or `ROADMAP.md`, and `open` / `close`
 preserve the `[external]` markers automatically.
 
@@ -19,8 +19,8 @@ preserve the `[external]` markers automatically.
 
 | Scope | Open command | Closeout checklist | Close behavior |
 |---|---|---|---|
-| **Release** | `plan.py open v1.2.0` | 8 canonical items + `SUMMARY.md` | Always archives to `.planning/archive/<version>/` |
-| **Task** | `plan.py open --task fix-ipc` | 3 lightweight items (no `SUMMARY.md` required) | Archives to `.planning/archive/<slug>/`, OR removes cleanly with `--discard` |
+| **Release** | `planscope open v1.2.0` | 8 canonical items + `SUMMARY.md` | Always archives to `.planning/archive/<version>/` |
+| **Task** | `planscope open --task fix-ipc` | 3 lightweight items (no `SUMMARY.md` required) | Archives to `.planning/archive/<slug>/`, OR removes cleanly with `--discard` |
 
 Both enforce the single-active-scope invariant: at most one directory may
 exist under `.planning/releases/` at any time.
@@ -55,7 +55,7 @@ exist under `.planning/releases/` at any time.
 
 ## 4. Semantic Close Promotion Matrix
 
-Before running mechanical `plan.py close`, classify every durable finding
+Before running mechanical `planscope close`, classify every durable finding
 or decision by its best authoritative destination:
 
 ```text
@@ -83,7 +83,7 @@ never competes with the authoritative destination.
 6. Update `ROADMAP.md` (in full mode).
 7. Set `PLAN.md` `## Status` to `complete`.
 8. Check every item in `PLAN.md` `## Closeout`.
-9. Run `plan.py close <version>`.
+9. Run `planscope close <version>`.
 
 ### Task Semantic Close Order
 
@@ -91,12 +91,12 @@ never competes with the authoritative destination.
 2. Promote any durable findings to tracked repository files (if applicable).
 3. Set `PLAN.md` `## Status` to `complete`.
 4. Check all 3 items in `PLAN.md` `## Closeout`.
-5. Run `plan.py close <slug> --discard` (local ephemeral work) or
-   `plan.py close <slug>` (retain in archive).
+5. Run `planscope close <slug> --discard` (local ephemeral work) or
+   `planscope close <slug>` (retain in archive).
 
 ## 5. Compaction Checklist
 
-Run `plan.py compact` first to handle mechanical budget checks, illegal
+Run `planscope compact` first to handle mechanical budget checks, illegal
 filename detection, pointer validation, and LOG rotation. Then:
 
 1. Collapse completed `PLAN.md` phases to 1–3 line summaries + key IDs.
@@ -104,7 +104,7 @@ filename detection, pointer validation, and LOG rotation. Then:
 3. Merge duplicate findings and delete obsolete task-scoped entries in
    `KNOWLEDGE.md`.
 4. Promote durable findings whose authoritative destination now exists.
-5. Run `plan.py sync` and `plan.py doctor`.
+5. Run `planscope sync` and `planscope doctor`.
 
 ## 6. Archive & Recovery Boundaries
 
@@ -112,7 +112,7 @@ filename detection, pointer validation, and LOG rotation. Then:
   automatically during routine work or recovery.
 - Do not reopen archive to perform normal promotion — that belongs to
   semantic close.
-- Use `--force` on `plan.py close` for exceptional recovery only.
+- Use `--force` on `planscope close` for exceptional recovery only.
 
 ### Interruptions and parallel work
 
@@ -139,6 +139,6 @@ Run `doctor` before retrying; use `sync` only for stale projected fields.
 
 Planscope core ships **zero hooks** across all supported tools.
 Recovery relies on explicit
-`plan.py brief [--git]` and `plan.py query <term>` invocations, avoiding
+`planscope brief [--git]` and `planscope query <term>` invocations, avoiding
 per-edit token re-injection, blocking stop gates, cross-session bleed,
 and OS/shell fragility.

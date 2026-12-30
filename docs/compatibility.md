@@ -9,13 +9,13 @@ enforces the mechanical parts of this contract.
 
 | Tool | Project-level | Global | Notes |
 |---|---|---|---|
-| Claude Code | `.claude/skills/<name>/SKILL.md` | `~/.claude/skills/<name>/SKILL.md` | Does **not** scan `.agents/skills/` — `install.py` mirrors the skill there |
+| Claude Code | `.claude/skills/<name>/SKILL.md` | `~/.claude/skills/<name>/SKILL.md` | Does **not** scan `.agents/skills/` — `planscope install` mirrors the skill there |
 | Codex CLI | `.agents/skills/<name>/SKILL.md` (scanned upward to repo root) | `~/.agents/skills/<name>/SKILL.md` | Symlinks supported; optional `agents/openai.yaml` for UI metadata |
 | opencode | `.opencode/skills/`, `.claude/skills/`, `.agents/skills/` | `~/.config/opencode/skills/`, `~/.claude/skills/`, `~/.agents/skills/` | Walks up from cwd to git worktree root |
 | Kimi Code | `.kimi-code/skills/`, `.agents/skills/` | `~/.kimi-code/skills/`, `~/.agents/skills/` | Priority: Project > User > Extra (`extra_skill_dirs`) > Built-in |
 | Oh My Pi | `.omp/skills/` | `~/.omp/agent/skills/` | Native provider; shared `.agents/skills/` also supported |
 
-`python install.py --project <path>` installs the shared `.agents/skills/`
+`planscope install --project <path>` installs the shared `.agents/skills/`
 copy and both `.claude/skills/` and `.omp/skills/` mirrors. `--check --project`
 checks all three, so older installs need one update. The installer skips
 its own canonical source in the Planscope checkout.
@@ -40,7 +40,7 @@ and `omp://config-usage.md` for discovery rules.
 Both paths deliver the same canonical Planscope skill — they differ only
 in packaging:
 
-1. **Direct skill path** — `install.py` copies the canonical source to
+1. **Direct skill path** — `planscope install` copies the canonical source to
    `.claude/skills/planscope/`. Claude Code discovers
    `.claude/skills/<name>/SKILL.md` directly.
 2. **Plugin path** (v1.1.1) — `.claude-plugin/marketplace.json` points at
@@ -87,9 +87,8 @@ One superset frontmatter serves all supported hosts.
 2. `description` stays under 1024 characters (opencode hard limit).
 3. No tool-specific placeholders in the body (`${KIMI_SKILL_DIR}`,
    `$ARGUMENTS`, ...). Scripts are referenced as
-   `python <directory containing SKILL.md>/scripts/plan.py <command>`.
-4. Scripts use Python 3 standard library only, invoked via `python`
-   (not `./plan`), so they work on Windows and Unix alike.
+   `planscope <command>`.
+4. Bundled Go binaries run offline on Windows, macOS and Linux (x64 or ARM64). See README for platform paths.
 5. Filenames are exact-case: `SKILL.md`, on-demand references in
    `references/`, templates in `templates/`, scripts in `scripts/`.
 6. `SKILL.md` stays compact (<=260 lines) via progressive disclosure so
@@ -122,11 +121,10 @@ PowerShell vs. POSIX sh), and always-on `PreToolUse` / `UserPromptSubmit`
 re-injection or blocking `Stop` hooks add token noise and UX friction.
 
 Instead, session recovery is an explicit, portable, stdlib-only CLI call:
-`plan.py brief [--git]`. Any future opt-in hook adapter (deferred beyond
+`planscope brief [--git]`. Any future opt-in hook adapter (deferred beyond
 v1.2.0) must remain strictly opt-in, pure-Python, read-only, non-blocking,
 repo-local, and limited to context-loss boundaries (`SessionStart` /
 `PreCompact`).
-
 ## Invocation differences
 
 - Claude Code / Codex / opencode: the skill is triggered implicitly from

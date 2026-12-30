@@ -21,11 +21,17 @@ specifications live in the untracked local `dev/` directory
 
 ## Portable entry and recovery
 
-From the target root use `pwsh -File <skill>/scripts/planscope.ps1 brief` or
-`sh <skill>/scripts/planscope brief`. Set PLANSCOPE_PYTHON to an interpreter path.
-Windows x64 without Python: run the PowerShell launcher with `setup` once
-(network required). It verifies the pinned package and caches Python under
-LocalAppData/Planscope. Ordinary commands do not download anything.
+Copy the entire [.agents/skills/planscope](.agents/skills/planscope) folder.
+No setup, network, Go or Python is needed for normal use. Run the native
+helper from your target project, not inside the skill directory:
+
+- Windows x64: `& 'C:\path\to\planscope\scripts\planscope.exe' brief`
+- Windows ARM64: select `planscope-arm64.exe` instead.
+- Linux / macOS (x64 and ARM64): `sh /path/to/planscope/scripts/planscope brief`.
+
+Examples below use `planscope` for that command. Existing .planning trees
+need no migration. Native binaries are not publisher-signed. Git is optional
+for planning; --git and ignore checks use Git when available.
 
 Pass UTF-8 JSON to `open --task example --from-stdin`:
 
@@ -55,14 +61,15 @@ confirms that reconciliation happened.
 ├── SKILL.md                  compact core skill (<=260 lines), portable across hosts
 ├── references/               on-demand lifecycle & governance reference (progressive disclosure)
 ├── templates/                INDEX / PROJECT / ROADMAP / PLAN / KNOWLEDGE / LOG / SUMMARY
-└── scripts/plan.py           helper CLI (Python 3, standard library only)
+└── scripts/                  native Go CLI binaries and Unix launcher
 
 plugins/planscope/            generated Claude plugin package (marketplace distribution)
 ├── .claude-plugin/plugin.json    plugin manifest (hand-maintained)
 └── skills/planscope/         skill payload, byte-identical to the canonical source
 
 .claude-plugin/marketplace.json   Claude Code plugin marketplace manifest
-install.py                    syncs the skill into tool-specific directories
+*.go                          native CLI and tests
+install.py                    developer plugin payload maintenance
 tests/                        pytest suite, including cross-host compatibility checks
 docs/                         product documentation (design, specs, compatibility)
 .planning/                    active planning state (dogfooded with Planscope)
@@ -87,7 +94,7 @@ One skill source, five agents:
 
 | Tool | Project-level discovery |
 |---|---|
-| Claude Code | `.claude/skills/planscope/` (via `install.py`) |
+| Claude Code | `.claude/skills/planscope/` (via `planscope install`) |
 | Codex CLI | `.agents/skills/planscope/` (native) |
 | opencode | `.agents/skills/planscope/` (native) |
 | Kimi Code | `.agents/skills/planscope/` (native) |
@@ -100,25 +107,21 @@ Clone this repository, then:
 ```bash
 # into the current project for ALL supported tools:
 # .agents/skills/ + .claude/skills/ + .omp/skills/
-python install.py --project .
+planscope install --project .
 
 # live development: junction/symlink instead of copy
-python install.py --project . --link
+planscope install --project . --link
 
 # global, for every project (Claude Code)
-python install.py --global
+planscope install --global
 
 # global, shared .agents directory (Codex / opencode / Kimi Code)
-python install.py --global-agents
+planscope install --global-agents
 
 # verify what is installed where
-python install.py --check --project . --global --global-agents
+planscope install --check --project . --global --global-agents
 
-# regenerate the Claude plugin package from the canonical source
-python install.py --build-plugin
 
-# fail with PLUGIN DRIFTED if the plugin payload diverges from the canonical source
-python install.py --check-plugin
 ```
 
 ### Oh My Pi only
@@ -126,9 +129,9 @@ python install.py --check-plugin
 Choose one install from the Planscope checkout:
 
 ```bash
-python install.py --project-omp /path/to/project  # only this project
-python install.py --global-omp                    # default ~/.omp/agent
-python install.py --global-omp "$(omp config path)"  # active profile or custom agent dir
+planscope install --project-omp /path/to/project  # only this project
+planscope install --global-omp                    # default ~/.omp/agent
+planscope install --global-omp "$(omp config path)"  # active profile or custom agent dir
 ```
 
 Add `--check` to the same command to check for drift, or `--link` for live
@@ -140,8 +143,8 @@ to check which `planscope` was found. Start an OMP session and invoke:
 ```
 
 OMP can read `skill://planscope` and its bundled files on demand. For manual
-CLI use, run Python **from the project root**, passing the installed helper
-path, e.g. `python .omp/skills/planscope/scripts/plan.py brief --git` for a
+CLI use, run the binary **from the project root**, passing the installed helper
+path, e.g. `planscope brief --git` for a
 project install. A global install shares the skill, not `.planning/` state.
 
 ## Distribution paths
@@ -150,9 +153,9 @@ Four surfaces, one canonical skill:
 
 | Surface | Mechanism | Audience |
 |---|---|---|
-| `.agents/skills/planscope/` | `install.py --project` (copy) | Codex CLI / opencode / Kimi Code (native) |
-| `.claude/skills/planscope/` | `install.py --project` (mirror) | Claude Code (direct skill install) |
-| `.omp/skills/planscope/` | `install.py --project` or `--project-omp` | Oh My Pi (native) |
+| `.agents/skills/planscope/` | `planscope install --project` (copy) | Codex CLI / opencode / Kimi Code (native) |
+| `.claude/skills/planscope/` | `planscope install --project` (mirror) | Claude Code (direct skill install) |
+| `.omp/skills/planscope/` | `planscope install --project` or `--project-omp` | Oh My Pi (native) |
 | `plugins/planscope/` | `install.py --build-plugin` + marketplace | Claude Code (plugin / marketplace install) |
 
 The plugin package is how this repository is consumed through the
@@ -183,33 +186,33 @@ to see further hits, or reduce page size with `--limit`.
 The helper CLI handles the mechanical operations:
 
 ```bash
-python .agents/skills/planscope/scripts/plan.py init                    # create .planning/ (full mode)
-python .agents/skills/planscope/scripts/plan.py init --local            # local-only mode (for AGENTS.md repos)
-python .agents/skills/planscope/scripts/plan.py open v0.1               # start a SemVer release
-python .agents/skills/planscope/scripts/plan.py open --task fix-ipc     # start a lightweight task scope
-python .agents/skills/planscope/scripts/plan.py brief --git             # bounded recovery packet (<=65 lines)
-python .agents/skills/planscope/scripts/plan.py query F-001             # search KNOWLEDGE/PROJECT without full read
-python .agents/skills/planscope/scripts/plan.py status                  # active scope + file budgets
-python .agents/skills/planscope/scripts/plan.py sync                    # mirror PLAN state into INDEX
-python .agents/skills/planscope/scripts/plan.py compact                 # hygiene checks + LOG rotation
-python .agents/skills/planscope/scripts/plan.py close v0.1              # archive finished release + clear
-python .agents/skills/planscope/scripts/plan.py close fix-ipc --discard # clean local task removal
-python .agents/skills/planscope/scripts/plan.py doctor                  # validate invariants
+planscope init                    # create .planning/ (full mode)
+planscope init --local            # local-only mode (for AGENTS.md repos)
+planscope open v0.1               # start a SemVer release
+planscope open --task fix-ipc     # start a lightweight task scope
+planscope brief --git             # bounded recovery packet (<=65 lines)
+planscope query F-001             # search KNOWLEDGE/PROJECT without full read
+planscope status                  # active scope + file budgets
+planscope sync                    # mirror PLAN state into INDEX
+planscope compact                 # hygiene checks + LOG rotation
+planscope close v0.1              # archive finished release + clear
+planscope close fix-ipc --discard # clean local task removal
+planscope doctor                  # validate invariants
 ```
 
 ### Interrupt a release for a hotfix
 
 Leave a concrete Next Action in the current PLAN and run `sync`. For
-example, while working on `v2.0` (here `plan.py` denotes the helper above):
+example, while working on `v2.0` (here `planscope` denotes the helper above):
 
 ```bash
-python plan.py suspend
-python plan.py open --task hotfix-login
+planscope suspend
+planscope open --task hotfix-login
 # Complete and verify the task, then finish its PLAN closeout checklist.
-python plan.py close hotfix-login
-python plan.py status --suspended
-python plan.py resume v2.0
-python plan.py brief --git
+planscope close hotfix-login
+planscope status --suspended
+planscope resume v2.0
+planscope brief --git
 ```
 
 Suspending moves the entire planning scope, **not uncommitted code**.
@@ -220,7 +223,14 @@ for recovery after an interrupted move.
 
 ## Develop
 
+Go 1.24+ builds the executable with embedded templates. Python is only
+needed for developer packaging checks and the external regression suite.
+
 ```bash
+go test ./...
+go run ./tools
+python install.py --build-plugin
+python install.py --check-plugin
 python -m pytest tests/
 ```
 

@@ -80,7 +80,7 @@ def test_omp_global_isolated_from_project_and_other_profiles(tmp_path, monkeypat
     monkeypatch.setenv("USERPROFILE" if os.name == "nt" else "HOME", str(home))
     default = home / ".omp/agent"
     profile = home / ".omp/profiles/work/agent"
-    helper = "skills/planscope/scripts/plan.py"
+    helper = "skills/planscope/scripts/planscope" + (".exe" if os.name == "nt" else "")
     assert run_install("--global-omp", str(profile), cwd=tmp_path).returncode == 0
     assert (profile / helper).is_file()
     assert not default.exists()

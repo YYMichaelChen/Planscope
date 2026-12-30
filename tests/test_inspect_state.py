@@ -1,67 +1,56 @@
-"""Tests for spwf.inspect_state.run."""
+"""Black-box tests for `brief`, `tasks`, and `archive` views."""
 
 import json
-import sys
-from argparse import Namespace
-from pathlib import Path
 
-import pytest
-
-SKILL_SCRIPTS = (
-    Path(__file__).resolve().parent.parent
-    / ".agents" / "skills" / "planscope" / "scripts"
-)
-sys.path.insert(0, str(SKILL_SCRIPTS))
-
-from spwf import inspect_state  # noqa: E402
-from spwf.core import PlanError  # noqa: E402
-
-from conftest import init_project, run_plan  # noqa: E402
+from conftest import init_project, run_plan
 
 
-def test_brief_json_without_active_scope(tmp_path, monkeypatch, capsys):
+def test_brief_json_without_active_scope(tmp_path):
     init_project(tmp_path)
-    monkeypatch.chdir(tmp_path)
-    assert inspect_state.run(Namespace(action="brief", git=False)) == 0
-    payload = json.loads(capsys.readouterr().out)
+    result = run_plan("brief", "--json", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
     assert payload["scope"] is None
     assert payload["next_action"]
 
 
-def test_tasks_json_lists_open_and_done_tasks(tmp_path, monkeypatch, capsys):
+def test_tasks_json_lists_open_and_done_tasks(tmp_path):
     scope = init_project(tmp_path) / "releases" / "v0.1"
     run_plan("open", "v0.1", cwd=tmp_path)
-    monkeypatch.chdir(tmp_path)
-    (scope / "PLAN.md").write_text(
-        (scope / "PLAN.md").read_text(encoding="utf-8").replace(
+    plan = scope / "PLAN.md"
+    plan.write_text(
+        plan.read_text(encoding="utf-8").replace(
             "- [ ] T-001 [task]", "- [x] T-001 done"
         ),
         encoding="utf-8",
     )
-    assert inspect_state.run(Namespace(action="tasks")) == 0
-    payload = json.loads(capsys.readouterr().out)
+    result = run_plan("tasks", "--json", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
     done = {t["id"]: t["done"] for t in payload["tasks"]}
     assert payload["scope"] == "v0.1" and done.get("T-001") is True
 
 
-def test_archive_list_show_search_and_traversal_guard(tmp_path, monkeypatch, capsys):
+def test_archive_list_show_search_and_traversal_guard(tmp_path):
     planning = init_project(tmp_path)
     target = planning / "archive" / "v1.0.0"
     target.mkdir(parents=True)
     (target / "SUMMARY.md").write_text(
         "# Summary\n\n## Objective\n\nShipped needle feature.\n", encoding="utf-8"
     )
-    monkeypatch.chdir(tmp_path)
 
-    inspect_state.run(Namespace(action="archive", operation="list"))
-    assert json.loads(capsys.readouterr().out)["archives"][0]["name"] == "v1.0.0"
+    listed = run_plan("archive", "list", cwd=tmp_path)
+    assert listed.returncode == 0, listed.stderr
+    assert json.loads(listed.stdout)["archives"][0]["name"] == "v1.0.0"
 
-    inspect_state.run(Namespace(action="archive", operation="show", term="v1.0.0"))
-    assert "needle" in json.loads(capsys.readouterr().out)["summary"]
+    shown = run_plan("archive", "show", "v1.0.0", cwd=tmp_path)
+    assert shown.returncode == 0, shown.stderr
+    assert "needle" in json.loads(shown.stdout)["summary"]
 
-    inspect_state.run(Namespace(action="archive", operation="search", term="needle"))
-    results = json.loads(capsys.readouterr().out)["results"]
+    searched = run_plan("archive", "search", "needle", cwd=tmp_path)
+    assert searched.returncode == 0, searched.stderr
+    results = json.loads(searched.stdout)["results"]
     assert results[0]["name"] == "v1.0.0"
 
-    with pytest.raises(PlanError):
-        inspect_state.run(Namespace(action="archive", operation="show", term="../INDEX.md"))
+    traversal = run_plan("archive", "show", "../INDEX.md", cwd=tmp_path)
+    assert traversal.returncode != 0

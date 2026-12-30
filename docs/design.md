@@ -2,10 +2,11 @@
 
 > A lightweight, scoped, file-based planning system for long-running software projects.
 
+> Historical design. Since 1.6.0-dev.7, the native Go CLI replaces the Python runtime described below. See [current commands](../README.md).
+
 **Version:** Draft v1.0
 **Status:** Implementation Ready
 **Working Name:** `planscope`（原 working name `scoped-planning-with-files`，已定为正式 Skill 名）
-
 # 1. 项目简介
 
 `Scoped Planning with Files` 是一个面向 AI Coding Agent 的轻量级长期项目规划 Skill。

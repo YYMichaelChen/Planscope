@@ -40,7 +40,7 @@ def test_recovery_scale(tmp_path, scope, size, archives):
     assert f'T-{size:03} 正在处理' in out and '验证结果' in out
     assert 'Dependency' in out and 'finished' not in out
     assert 'error 4' in out and 'error 0' not in out
-    assert 'plan.py sync' in out
+    assert 'planscope sync' in out
     assert run_plan('sync', cwd=tmp_path).returncode == 0
     assert 'WARN:' not in run_plan('brief', cwd=tmp_path).stdout
     assert 'No matches' in run_plan('query', 'Historical', '--scope', 'all', cwd=tmp_path).stdout

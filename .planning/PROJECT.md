@@ -13,8 +13,7 @@
 
 - Discovery paths and frontmatter: see `docs/compatibility.md`. Keep one
   canonical source, never per-tool forks.
-- Helper CLI (`scripts/plan.py`) is Python 3 standard library only and
-  must run on Windows and Unix.
+- Native Go CLI uses the Go standard library and ships offline Windows, Linux and macOS binaries.
 - The CLI performs mechanical operations only; semantic compaction and
   knowledge promotion remain agent work.
 - pytest temp root: use `--basetemp=.pytest-tmp` (the default temp
@@ -59,5 +58,5 @@ PROJECT.md — no better source
 
 Reason:
 Mechanical consistency (release transitions, status validation, INDEX
-projection) belongs to `scripts/plan.py`; a second machine-readable
+projection) belongs to the native CLI; a second machine-readable
 state layer would drift from the Markdown source of truth.

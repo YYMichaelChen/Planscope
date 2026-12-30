@@ -109,47 +109,7 @@ def test_concrete_next_action_required(tmp_path):
     assert not (tmp_path / '.planning/suspended').exists()
 
 
-@pytest.mark.parametrize('resume', [False, True])
-@pytest.mark.parametrize('failure', ['write', 'move', 'replace', 'rollback'])
-def test_move_failures(tmp_path, monkeypatch, resume, failure):
-    active = prepare(tmp_path)
-    root = active.parents[1]
-    if resume:
-        cli(tmp_path, 'suspend')
-    before = snapshot(root)
-    monkeypatch.syspath_prepend(str(SKILL_DIR / 'scripts'))
-    monkeypatch.chdir(tmp_path)
-    import plan
-    from spwf import core
-    rename = Path.rename
-
-    def fail(*args, **kwargs):
-        raise OSError('injected failure')
-
-    def fail_rollback(path, dest):
-        if path.parent.name == ('releases' if resume else 'suspended'):
-            fail()
-        return rename(path, dest)
-
-    if failure == 'write':
-        monkeypatch.setattr(core, 'write_text', fail)
-    elif failure == 'move':
-        monkeypatch.setattr(Path, 'rename', fail)
-    else:
-        monkeypatch.setattr(Path, 'replace', fail)
-        if failure == 'rollback':
-            monkeypatch.setattr(Path, 'rename', fail_rollback)
-    with pytest.raises((OSError, core.PlanError)) as error:
-        args = plan.build_parser().parse_args(['resume', active.name] if resume else ['suspend'])
-        args.func(args)
-    if failure == 'rollback':
-        assert 'move it back' in str(error.value) and 'doctor' in str(error.value)
-        assert (root / 'INDEX.md').read_bytes() == before[Path('INDEX.md')]
-        target = active if resume else root / 'suspended' / active.name
-        assert (target / 'KNOWLEDGE.md').read_bytes() == b'## F-001\r\nprivate-original\r\n'
-    else:
-        assert snapshot(root) == before
-
+# Native file-operation fault injection lives in move_test.go.
 
 def test_nested_git_worktree_isolation(tmp_path):
     def git(*args):

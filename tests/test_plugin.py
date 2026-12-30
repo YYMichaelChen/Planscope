@@ -9,6 +9,7 @@ import json
 import shutil
 import subprocess
 import sys
+from conftest import CLI, native
 from pathlib import Path
 
 from conftest import REPO_ROOT, SKILL_DIR
@@ -57,7 +58,7 @@ def test_plugin_manifest_name():
 
 def test_plugin_manifest_version():
     data = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    result = subprocess.check_output([sys.executable, str(SKILL_DIR / "scripts/plan.py"), "--version"], text=True)
+    result = subprocess.check_output([*native(CLI), "--version"], text=True)
     assert result.strip() == f"planscope {data['version']}"
 
 
@@ -85,11 +86,9 @@ def test_plugin_templates_match_canonical():
 
 
 def test_plugin_scripts_match_canonical():
-    assert (PLUGIN_SKILL / "scripts" / "plan.py").read_bytes() == \
-        (SKILL_DIR / "scripts" / "plan.py").read_bytes()
-    for name in ("__init__.py", "commands.py", "core.py"):
-        assert (PLUGIN_SKILL / "scripts" / "spwf" / name).read_bytes() == \
-            (SKILL_DIR / "scripts" / "spwf" / name).read_bytes(), name
+    for src in (SKILL_DIR / 'scripts').iterdir():
+        if src.is_file():
+            assert (PLUGIN_SKILL / 'scripts' / src.name).read_bytes() == src.read_bytes()
 
 
 def test_plugin_payload_file_set_matches_canonical():

@@ -45,4 +45,4 @@ Recent Log:
 
 - One canonical skill source at .agents/skills/planscope/ — never fork per tool.
 - SKILL.md description must stay under 1024 chars (opencode limit).
-- scripts/plan.py must remain Python 3 standard-library only.
+- Native Go CLI must run offline without a language runtime.

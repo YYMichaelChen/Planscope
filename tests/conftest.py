@@ -6,13 +6,16 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILL_DIR = REPO_ROOT / ".agents" / "skills" / "planscope"
-PLAN_PY = SKILL_DIR / "scripts" / "plan.py"
+CLI = SKILL_DIR / "scripts" / ("planscope.exe" if sys.platform == "win32" else "planscope")
+
+def native(path):
+    return [str(path)] if sys.platform == "win32" else ["sh", str(path)]
 
 
-def run_plan(*args, cwd):
-    """Run plan.py in *cwd* and return the CompletedProcess."""
+def run_plan(*args, cwd, input=None):
+    """Run Planscope in *cwd* and return the CompletedProcess."""
     return subprocess.run(
-        [sys.executable, str(PLAN_PY), *args],
+        [*native(CLI), *args], input=input,
         cwd=cwd,
         capture_output=True,
         text=True,
