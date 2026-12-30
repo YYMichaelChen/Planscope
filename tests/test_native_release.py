@@ -27,3 +27,14 @@ def test_failed_open_leaves_no_active_directory(tmp_path):
     assert run_plan('open','v2.0',cwd=tmp_path).returncode != 0
     assert not list((root/'releases').iterdir())
     assert index.read_bytes() == before
+
+
+def test_brief_json_budget_includes_escaping(tmp_path):
+    root = init_project(tmp_path)
+    assert run_plan('open','v2.0',cwd=tmp_path).returncode == 0
+    plan=root/'releases/v2.0/PLAN.md'
+    more=''.join('### PH'+str(i)+'9'*600+'\n\nStatus:\ncomplete\n\n' for i in range(3,23))
+    plan.write_text(plan.read_text().replace('## Recent Errors',more+'## Recent Errors').replace('[single concrete action]','<'*500))
+    result=run_plan('brief','--json',cwd=tmp_path)
+    assert json.loads(result.stdout)['scope']=='v2.0'
+    assert len(result.stdout)<=6000

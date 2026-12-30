@@ -522,7 +522,7 @@ func viewBriefJSON(wantGit bool) {
 		comp := []string{}
 		for _, ph := range p.phases {
 			if ph.status == "complete" {
-				comp = append(comp, strings.Fields(ph.heading)[0])
+				comp = append(comp, viewClip(strings.Fields(ph.heading)[0], 60))
 			}
 		}
 		if len(comp) > 20 {
@@ -562,18 +562,24 @@ func viewBriefJSON(wantGit bool) {
 		}
 		payload["git"] = g
 	}
-	if viewCountRunes(viewMarshal(payload)) > viewBriefJSONMaxChars {
-		for _, key := range []string{"recent_errors", "upcoming_tasks", "constraints", "git"} {
-			delete(payload, key)
-			if viewCountRunes(viewMarshal(payload)) <= viewBriefJSONMaxChars {
-				break
+	encoded := viewMarshal(payload)
+	for _, key := range []string{"git", "recent_errors", "upcoming_tasks", "completed_phases", "constraints", "objective", "active_phase"} {
+		if viewCountRunes(encoded) < viewBriefJSONMaxChars {
+			break
+		}
+		payload["truncated"] = true
+		delete(payload, key)
+		encoded = viewMarshal(payload)
+	}
+	if viewCountRunes(encoded) >= viewBriefJSONMaxChars {
+		for _, k := range []string{"next_action", "blockers", "current_task", "current_phase"} {
+			if s, ok := payload[k].(string); ok {
+				payload[k] = viewClip(s, 120)
 			}
 		}
-		if na, ok := payload["next_action"].(string); ok {
-			payload["next_action"] = viewClip(na, 200)
-		}
+		encoded = viewMarshal(payload)
 	}
-	fmt.Println(viewMarshal(payload))
+	fmt.Println(encoded)
 }
 
 func viewBriefText(wantGit bool) {
@@ -657,7 +663,7 @@ func viewBriefText(wantGit bool) {
 		var comp []string
 		for _, ph := range p.phases {
 			if ph.status == "complete" {
-				comp = append(comp, strings.Fields(ph.heading)[0])
+				comp = append(comp, viewClip(strings.Fields(ph.heading)[0], 60))
 			}
 		}
 		if len(comp) > 0 {
