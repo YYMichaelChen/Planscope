@@ -74,7 +74,7 @@ def test_strict_flags_active_index_placeholder(tmp_path):
     assert run_plan("open", "v0.1", cwd=tmp_path).returncode == 0
     index = planning / "INDEX.md"
     index.write_text(
-        index.read_text(encoding="utf-8").replace("## Current Focus\n\nNot selected.", "## Current Focus\n\n[task ID and short description]"),
+        index.read_text(encoding="utf-8").replace("## Current Focus\n\nT-001", "## Current Focus\n\n[task ID and short description]"),
         encoding="utf-8",
     )
     assert _strict(tmp_path).returncode != 0

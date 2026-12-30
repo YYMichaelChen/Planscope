@@ -564,8 +564,8 @@ func lcDoOpen(o lcOpenOpts) {
 	for _, fn := range []string{"KNOWLEDGE.md", "LOG.md"} {
 		write(filepath.Join(dir, fn), strings.ReplaceAll(template(fn), "[version]", name))
 	}
-	fresh := lcRenderIndex(template("INDEX.md"), name, false)
-	write(indexPath, lcSetSection(fresh, "Critical Constraints", section(read(indexPath), "Critical Constraints")))
+	plan := lcParsePlan(read(filepath.Join(dir, "PLAN.md")))
+	write(indexPath, lcTransitionIndex(read(indexPath), name, &plan))
 	if o.task != "" {
 		fmt.Printf("Opened task %s at %s\n", name, dir)
 		fmt.Println("INDEX.md active working set synchronized.")

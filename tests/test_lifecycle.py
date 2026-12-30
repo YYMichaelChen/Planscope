@@ -35,8 +35,8 @@ def test_open_clears_stale_index_state(tmp_path):
     # Simulate drift left behind by a previous release.
     index.write_text(
         index.read_text(encoding="utf-8").replace(
-            "Not selected.", "T-014 stale task from v0.9"
-        ).replace("Not started.", "PH9 stale phase"),
+            "T-001", "T-014 stale task from v0.9"
+        ).replace("PH1", "PH9 stale phase"),
         encoding="utf-8",
     )
 
@@ -56,8 +56,9 @@ def test_open_clears_stale_index_state(tmp_path):
     text = index.read_text(encoding="utf-8")
     assert "T-014" not in text
     assert "PH9" not in text
-    assert "Not selected." in text
-    assert "Not started." in text
+    assert "T-001" in text
+    assert "PH1" in text
+    assert "INDEX is stale" not in run_plan("brief", cwd=tmp_path).stdout
 
 
 def test_open_rewrites_context_map(tmp_path):
