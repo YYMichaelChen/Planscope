@@ -172,7 +172,7 @@ func progSetCurrent(text, phaseHeading, taskID string) string {
 }
 
 func progStart(text, taskID string) string {
-	heading, checked, _ := progFindTask(text, taskID)
+	heading, checked, label := progFindTask(text, taskID)
 	if checked {
 		fail("Task %s is already complete.", taskID)
 	}
@@ -184,6 +184,7 @@ func progStart(text, taskID string) string {
 	}
 	text = progSetPhaseStatus(text, heading, "in_progress")
 	text = progSetCurrent(text, heading, taskID)
+	text = progSetSection(text, "Next Action", label)
 	return progSetSection(text, "Blockers", "None.")
 }
 
@@ -201,14 +202,15 @@ func progDone(text, taskID string) string {
 	if !uncheckedRe.MatchString(text[begin:end]) {
 		text = progSetPhaseStatus(text, heading, "complete")
 	}
-	if openTasks := progOpenTasks(text); len(openTasks) > 0 {
-		nextPhase, nextTask := openTasks[0][0], openTasks[0][1]
-		if nextPhase != heading && progStatusOf(text, nextPhase) == "pending" {
-			text = progSetPhaseStatus(text, nextPhase, "in_progress")
+	if tasks := progOpenTasks(text); len(tasks) > 0 {
+		if progCurrentField(text, "Task:") != taskID {
+			return text
 		}
-		text = progSetCurrent(text, nextPhase, nextTask)
+		return progStart(text, tasks[0][1])
 	}
-	return text
+	text = progSetCurrent(text, "Closeout", "Closeout")
+	text = progSetSection(text, "Blockers", "None.")
+	return progSetSection(text, "Next Action", "Verify acceptance criteria and review the Closeout checklist.")
 }
 
 func progWorkingValue(text, heading string) string {

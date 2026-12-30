@@ -460,7 +460,7 @@ func ckStrict(planning string) int {
 	}
 
 	if p.status != "complete" {
-		if p.task != "" {
+		if p.task != "" && !lcClosing(p) {
 			tid := strings.Fields(p.task)[0]
 			if done, ok := tasks[tid]; !ok {
 				failf("current task '%s' is not defined in PLAN Phases tasks", tid)

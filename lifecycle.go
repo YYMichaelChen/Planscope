@@ -707,6 +707,17 @@ func lcOpenBatch(o lcOpenOpts) {
 
 // ---- Resumable checks and atomic moves ----
 
+func lcClosing(p lcPlan) bool {
+	if p.task != "Closeout" || p.phase != "Closeout" || len(p.phases) == 0 {
+		return false
+	}
+	for _, ph := range p.phases {
+		if ph.status != "complete" || strings.Contains(ph.body, "- [ ]") {
+			return false
+		}
+	}
+	return true
+}
 func lcResumable(dir string) lcPlan {
 	if lcIsLinked(dir) || !lcIsDir(dir) {
 		fail("Missing or invalid scope: %s", dir)
@@ -748,6 +759,9 @@ func lcResumable(dir string) lcPlan {
 		} else if ph.status != "pending" && ph.status != "complete" {
 			invalid = true
 		}
+	}
+	if lcClosing(p) && p.status == "in_progress" && p.next != "" {
+		return p
 	}
 	phaseID := strings.Fields(p.phase)
 	activeID := []string{}

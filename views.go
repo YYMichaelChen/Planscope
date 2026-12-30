@@ -404,6 +404,9 @@ func viewWarnings(ix viewIndex, p *viewPlan, heading string, selected string, ta
 		if p.nextAction == "" {
 			warnings = append(warnings, "Set Next Action in PLAN.md.")
 		}
+		if p.currentPhase == "Closeout" && p.currentTask == "Closeout" {
+			return warnings
+		}
 		if selected == "" {
 			warnings = append(warnings, "Current task not found in active phase. Review PLAN.md.")
 		}
