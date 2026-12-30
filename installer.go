@@ -311,11 +311,49 @@ func instOne(src, dest string, link, check bool) int {
 		fmt.Printf("DRIFTED   %s (differs from %s)\n", dest, src)
 		return 1
 	}
+	parent := filepath.Dir(dest)
+	for path := parent; ; path = filepath.Dir(path) {
+		if info, e := os.Stat(path); e == nil && os.SameFile(srcInfo, info) {
+			fail("Installation target inside source: %s", dest)
+		}
+		if filepath.Dir(path) == path {
+			break
+		}
+	}
+	must(os.MkdirAll(parent, 0755))
+	stage, err := os.MkdirTemp(parent, ".planscope-stage-*")
+	must(err)
+	defer os.Remove(stage)
+	next := filepath.Join(stage, "new")
+	old := filepath.Join(stage, "old")
+	defer instRemoveExisting(next)
 	if link {
-		instLinkDir(src, dest)
+		instLinkDir(src, next)
+	} else {
+		instCopyDir(src, next)
+	}
+	_, err = os.Lstat(dest)
+	if err != nil && !os.IsNotExist(err) {
+		must(err)
+	}
+	backup := err == nil
+	if backup {
+		must(os.Rename(dest, old))
+	}
+	if err := os.Rename(next, dest); err != nil {
+		if backup {
+			if rollback := os.Rename(old, dest); rollback != nil {
+				fail("Install failed: %v; restore %s to %s: %v", err, old, dest, rollback)
+			}
+		}
+		must(err)
+	}
+	if backup {
+		instRemoveExisting(old)
+	}
+	if link {
 		fmt.Printf("linked    %s -> %s\n", dest, src)
 	} else {
-		instCopyDir(src, dest)
 		fmt.Printf("copied    %s -> %s\n", src, dest)
 	}
 	return 0
