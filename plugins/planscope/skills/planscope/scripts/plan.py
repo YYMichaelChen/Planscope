@@ -108,12 +108,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor = sub.add_parser("doctor", help="validate planning structure")
     p_doctor.set_defaults(func=commands.cmd_doctor)
 
+    p_open.add_argument('--from-stdin', action='store_true', help='read JSON objective, criteria and phases')
     return parser
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if getattr(args, 'from_stdin', False):
+            from spwf import batch
+            return batch.run(args)
         return args.func(args)
     except (PlanError, OSError, UnicodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
