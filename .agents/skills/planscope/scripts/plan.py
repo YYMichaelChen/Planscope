@@ -118,6 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     checkpoint = sub.add_parser('checkpoint')
     for field in ('done', 'pending', 'next'):
         checkpoint.add_argument('--' + field, required=True)
+    p_doctor.add_argument('--strict', action='store_true')
     return parser
 
 
@@ -131,6 +132,10 @@ def main(argv=None) -> int:
             from spwf import progress
             args.action = args.command
             return progress.run(args)
+        if getattr(args, 'strict', False):
+            from spwf import strict
+            args.action = args.command
+            return strict.run(args)
         return args.func(args)
     except (PlanError, OSError, UnicodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
