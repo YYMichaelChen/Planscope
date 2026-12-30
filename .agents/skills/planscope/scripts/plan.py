@@ -119,6 +119,12 @@ def build_parser() -> argparse.ArgumentParser:
     for field in ('done', 'pending', 'next'):
         checkpoint.add_argument('--' + field, required=True)
     p_doctor.add_argument('--strict', action='store_true')
+    p_brief.add_argument('--json', action='store_true')
+    sub.add_parser('tasks').add_argument('--json', action='store_true')
+    archive = sub.add_parser('archive').add_subparsers(dest='operation', required=True)
+    archive.add_parser('list')
+    for op in ('show', 'search'):
+        archive.add_parser(op).add_argument('term')
     return parser
 
 
@@ -136,6 +142,10 @@ def main(argv=None) -> int:
             from spwf import strict
             args.action = args.command
             return strict.run(args)
+        if args.command in ('tasks', 'archive') or getattr(args, 'json', False):
+            from spwf import inspect_state
+            args.action = args.command
+            return inspect_state.run(args)
         return args.func(args)
     except (PlanError, OSError, UnicodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)

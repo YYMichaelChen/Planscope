@@ -19,6 +19,25 @@ compatibility matrix. Release-specific development plans and
 specifications live in the untracked local `dev/` directory
 (`dev/v<version>-<topic>.md`).
 
+## Portable entry and recovery
+
+From the target root use `pwsh -File <skill>/scripts/planscope.ps1 brief` or
+`sh <skill>/scripts/planscope brief`. Set PLANSCOPE_PYTHON to an interpreter path.
+Windows x64 without Python: run the PowerShell launcher with `setup` once
+(network required). It verifies the pinned package and caches Python under
+LocalAppData/Planscope. Ordinary commands do not download anything.
+
+Pass UTF-8 JSON to `open --task example --from-stdin`:
+
+    {"objective":"Ship","criteria":["Public digest matches"],"phases":[{"title":"Publish","tasks":["Build","Upload"]}]}
+
+Use `start T-001`, `done T-001`, `block T-002 --reason "Upload interrupted"`,
+`next "Check remote draft"` or `checkpoint --done "Built" --pending "Upload" --next "Inspect remote"`.
+Progress syncs INDEX, never approves closeout. Use `doctor --strict` for
+consistency, not proof of delivery. Read `brief --json` or `tasks --json`
+for host integration. Inspect archives on demand with `archive list`,
+`archive show NAME` or `archive search TERM`. See [workflow review](docs/workflow-review.md).
+
 ## Authority boundary
 
 Planscope is not your project's documentation system. `.planning/`

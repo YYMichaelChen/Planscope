@@ -47,6 +47,15 @@ Python can run scripts/planscope.ps1 setup once to cache a pinned runtime.
 - Follow host and project rules for verification, commits, pushes and releases.
   Planning commands do not grant Git or publication authority.
 
+## Progress shortcuts
+
+- open --task NAME --from-stdin reads JSON objective, optional criteria,
+  phases (each with title and tasks array of strings).
+- start ID, done ID, block ID --reason TEXT and next TEXT sync automatically.
+- checkpoint --done TEXT --pending TEXT --next TEXT before uncertain retries.
+- brief --json and tasks --json project state into host tools.
+- archive list/show NAME/search TERM only on request. doctor --strict checks consistency.
+
 ## Close
 
 Verify acceptance, promote durable findings, reconcile every closeout item.
