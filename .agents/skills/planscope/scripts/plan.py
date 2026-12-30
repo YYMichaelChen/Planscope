@@ -109,6 +109,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor.set_defaults(func=commands.cmd_doctor)
 
     p_open.add_argument('--from-stdin', action='store_true', help='read JSON objective, criteria and phases')
+    for name in ('start', 'done', 'block'):
+        cmd = sub.add_parser(name)
+        cmd.add_argument('task')
+        if name == 'block':
+            cmd.add_argument('--reason', required=True)
+    sub.add_parser('next').add_argument('next')
+    checkpoint = sub.add_parser('checkpoint')
+    for field in ('done', 'pending', 'next'):
+        checkpoint.add_argument('--' + field, required=True)
     return parser
 
 
@@ -118,6 +127,10 @@ def main(argv=None) -> int:
         if getattr(args, 'from_stdin', False):
             from spwf import batch
             return batch.run(args)
+        if args.command in ('start', 'done', 'block', 'next', 'checkpoint'):
+            from spwf import progress
+            args.action = args.command
+            return progress.run(args)
         return args.func(args)
     except (PlanError, OSError, UnicodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
