@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+for py in "${PLANSCOPE_PYTHON:-}" python3 python; do
+    if [ -n "$py" ] && command -v "$py" >/dev/null 2>&1; then
+        exec "$py" -B -X utf8 "$(dirname "$0")/plan.py" "$@"
+    fi
+done
+echo 'Set PLANSCOPE_PYTHON to a Python 3 interpreter.' >&2
+exit 2
